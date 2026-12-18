@@ -1,0 +1,283 @@
+// Game rules. Functions change the player object passed in; nothing here touches the database.
+const { CRATES, MERGE_CHAIN, byKey, droppable } = require('./pogs');
+const categories = require('./achievements');
+
+const MERGE_COST = 5;
+const WISH_COST = 7;
+const SLOT_PRICE = 25;
+const MAX_SLOTS = 100;
+const MAX_LEVEL = 101;
+const BOOST_MS = 5 * 60 * 1000;
+// Income only builds up while the game is open. Background tabs sync about once a minute.
+const MAX_IDLE_MS = 65 * 1000;
+
+class GameError extends Error {
+    constructor(message, status = 400) {
+        super(message);
+        this.status = status;
+    }
+}
+
+function check(condition, message) {
+    if (!condition) throw new GameError(message);
+}
+
+const newState = () => ({
+    slots: 10, xp: 0, level: 1, sold: 0, opened: 0, merges: 0, bestCombo: 0, wishes: 0,
+    inspected: false, seenAt: 0, boosts: {}, items: {}, locked: [], discovered: [], achievements: [],
+    // Battle
+    perks: [], teams: [[], [], [], []], team: 0, sr: 0, wins: 0, losses: 0
+});
+
+const quantity = (player, key) => player.items[key] || 0;
+const itemCount = (player) => Object.values(player.items).reduce((sum, n) => sum + n, 0);
+const owned = (player) => Object.entries(player.items)
+    .filter(([key]) => byKey.has(key))
+    .map(([key, n]) => [byKey.get(key), n]);
+
+// Colour variants share a name, so they combo together.
+function countByName(player) {
+    const counts = {};
+    for (const [pog, n] of owned(player)) counts[pog.name] = (counts[pog.name] || 0) + n;
+    return counts;
+}
+
+const comboBonus = (n) => (n >= 3 ? Math.min(3, 1 + n * 0.05) : 1);
+const levelBonus = (level) => 1 + (level / 16) ** (level / 100);
+const sellValue = (pog) => Math.round(pog.income * 5.921);
+
+function maxXp(level) {
+    let max = 30;
+    for (let l = 1; l < level; l++) max = Math.floor(max * 1.4);
+    return max;
+}
+
+function baseIncome(player) {
+    const counts = countByName(player);
+    const total = owned(player).reduce((sum, [pog, n]) => sum + n * Math.round(pog.income * comboBonus(counts[pog.name])), 0);
+    return Math.floor(total * levelBonus(player.level));
+}
+
+function income(player, now) {
+    const base = baseIncome(player);
+    return player.boosts.income > now ? Math.floor(base * 1.3) : base;
+}
+
+function accrue(player, now) {
+    const from = Math.max(player.seenAt, now - MAX_IDLE_MS);
+    const boosted = Math.max(0, Math.min(player.boosts.income || 0, now) - from);
+    player.money += baseIncome(player) * (now - from + boosted * 0.3) / 1000;
+    player.seenAt = now;
+}
+
+function add(player, key, n = 1) {
+    const total = quantity(player, key) + n;
+    if (total > 0) player.items[key] = total;
+    else delete player.items[key];
+    if (n <= 0) return;
+    if (!player.discovered.includes(key)) player.discovered.push(key);
+    player.bestCombo = Math.max(player.bestCombo, countByName(player)[byKey.get(key).name]);
+}
+
+function requireUnlocked(player, key, amount = 1) {
+    check(byKey.has(key) && quantity(player, key) >= amount, 'You don\'t have enough of that pog');
+    check(!player.locked.includes(key), 'That pog is locked');
+}
+
+function gainXp(player, amount) {
+    player.xp += Math.floor(amount);
+    let needed = maxXp(player.level);
+    while (player.xp >= needed && player.level < MAX_LEVEL) {
+        player.xp -= needed;
+        needed = maxXp(++player.level);
+    }
+    player.xp = Math.min(player.xp, needed);
+}
+
+// The luck boost raises Mythic and Unique odds by half, taken out of the worst rarities.
+function crateOdds(crate, lucky) {
+    if (!lucky) return crate.odds;
+    const odds = { ...crate.odds };
+    let extra = (odds.Mythic + odds.Unique) / 2;
+    odds.Mythic *= 1.5;
+    odds.Unique *= 1.5;
+    for (const rarity of ['Trash', 'Common']) {
+        const taken = Math.min(odds[rarity], extra);
+        odds[rarity] -= taken;
+        extra -= taken;
+    }
+    return odds;
+}
+
+function roll(crate, lucky, random = Math.random) {
+    let remaining = random();
+    let rarity;
+    for (const [name, chance] of Object.entries(crateOdds(crate, lucky))) {
+        rarity = name;
+        remaining -= chance;
+        if (remaining < 0) break;
+    }
+    const pool = droppable[rarity];
+    return pool[Math.floor(random() * pool.length)];
+}
+
+function checkCrate(player, index, count) {
+    check(CRATES[index], 'Unknown crate');
+    check([1, 5, 10].includes(count), 'You can open 1, 5 or 10 crates');
+    check(itemCount(player) + count <= player.slots, 'Not enough inventory space');
+}
+
+function openCrates(player, index, count, now, random = Math.random) {
+    const crate = CRATES[index];
+    const lucky = player.boosts.luck > now;
+    return Array.from({ length: count }, () => {
+        const { clarity } = player.boosts;
+        let pog;
+        // The clarity boost shows the next pog of each crate before you buy it.
+        if (clarity?.until > now) {
+            pog = byKey.get(clarity.next[index]);
+            clarity.next[index] = roll(crate, lucky, random).key;
+            if (--clarity.left === 0) delete player.boosts.clarity;
+        }
+        pog ??= roll(crate, lucky, random);
+        add(player, pog.key);
+        player.opened++;
+        gainXp(player, pog.income * player.level);
+        return pog;
+    });
+}
+
+function sell(player, key, amount) {
+    check(Number.isInteger(amount) && amount > 0, 'Invalid amount');
+    requireUnlocked(player, key, amount);
+    const earned = sellValue(byKey.get(key)) * amount;
+    add(player, key, -amount);
+    player.money += earned;
+    player.sold += amount;
+    return { count: amount, earned };
+}
+
+function sellAll(player, keys) {
+    check(Array.isArray(keys), 'Nothing selected');
+    const result = { count: 0, earned: 0 };
+    for (const key of new Set(keys)) {
+        if (!byKey.has(key) || !quantity(player, key) || player.locked.includes(key)) continue;
+        const sale = sell(player, key, quantity(player, key));
+        result.count += sale.count;
+        result.earned += sale.earned;
+    }
+    return result;
+}
+
+function toggleLock(player, key) {
+    check(quantity(player, key), 'You don\'t own that pog');
+    const index = player.locked.indexOf(key);
+    if (index === -1) player.locked.push(key);
+    else player.locked.splice(index, 1);
+}
+
+const mergeTarget = (key) => (MERGE_CHAIN.includes(key) ? MERGE_CHAIN[MERGE_CHAIN.indexOf(key) + 1] : undefined);
+
+function merge(player, key) {
+    const target = mergeTarget(key);
+    check(target, 'That pog can\'t be merged');
+    requireUnlocked(player, key, MERGE_COST);
+    add(player, key, -MERGE_COST);
+    add(player, target);
+    player.merges++;
+    player.sold += MERGE_COST;
+}
+
+function makeWish(player, key) {
+    requireUnlocked(player, key);
+    check(byKey.get(key).name === 'Dragon Ball', 'Only a Dragon Ball grants wishes');
+    add(player, key, -1);
+    player.wishes++;
+}
+
+function useBoost(player, type, now) {
+    check(['income', 'luck', 'clarity'].includes(type), 'Unknown boost');
+    check(player.wishes >= WISH_COST, `You need ${WISH_COST} wishes`);
+    player.wishes -= WISH_COST;
+    if (type !== 'clarity') {
+        player.boosts[type] = now + BOOST_MS;
+        return;
+    }
+    const lucky = player.boosts.luck > now;
+    player.boosts.clarity = { until: now + BOOST_MS, left: 5, next: CRATES.map((crate) => roll(crate, lucky).key) };
+}
+
+function checkSlots(player, amount) {
+    check(Number.isInteger(amount) && amount > 0, 'Invalid amount');
+    check(player.slots + amount <= MAX_SLOTS, `You can have at most ${MAX_SLOTS} slots`);
+}
+
+// One-for-one swap: the offerer hands over `give` and receives `want`.
+function swap(offerer, accepter, give, want) {
+    check(quantity(offerer, give) && !offerer.locked.includes(give), 'They no longer have that pog to trade');
+    requireUnlocked(accepter, want);
+    add(offerer, give, -1);
+    add(accepter, want, -1);
+    add(offerer, want);
+    add(accepter, give);
+}
+
+const allAchievements = Object.values(categories).flat();
+// "Completionist" and friends don't require the Unique category.
+const required = Object.entries(categories)
+    .filter(([name]) => name !== 'Unique')
+    .flatMap(([, list]) => list)
+    .filter((a) => !a.meta);
+
+// Returns the names unlocked just now.
+function unlockAchievements(player, rank, now) {
+    const matching = (text) => owned(player).filter(([pog]) => pog.name.toLowerCase().includes(text));
+    const stats = {
+        ...player,
+        rank,
+        income: income(player, now),
+        total: itemCount(player),
+        count: (text) => matching(text).reduce((sum, [, n]) => sum + n, 0),
+        variants: (text) => matching(text).length,
+        earnedAll: (filter) => required.filter(filter).every((a) => player.achievements.includes(a.name))
+    };
+    const unlocked = allAchievements
+        .filter((a) => !player.achievements.includes(a.name) && a.test(stats))
+        .map((a) => a.name);
+    player.achievements.push(...unlocked);
+    return unlocked;
+}
+
+// What the browser needs to draw the game.
+function view(player, now) {
+    const { clarity } = player.boosts;
+    const combos = Object.entries(countByName(player)).filter(([, n]) => n >= 3).map(([name, n]) => [name, comboBonus(n)]);
+    return {
+        money: player.money,
+        income: income(player, now),
+        level: player.level,
+        xp: player.xp,
+        maxXp: maxXp(player.level),
+        slots: player.slots,
+        used: itemCount(player),
+        wishes: player.wishes,
+        items: player.items,
+        combos: Object.fromEntries(combos),
+        locked: player.locked,
+        discovered: player.discovered,
+        boosts: {
+            income: Math.max(0, (player.boosts.income || 0) - now),
+            luck: Math.max(0, (player.boosts.luck || 0) - now),
+            clarity: clarity?.until > now
+                ? { left: clarity.left, next: clarity.next.map((key) => byKey.get(key).rarity) }
+                : null
+        }
+    };
+}
+
+module.exports = {
+    GameError, check, newState, itemCount, quantity, maxXp, sellValue, income, accrue, add,
+    crateOdds, roll, checkCrate, openCrates, sell, sellAll, toggleLock, mergeTarget, merge,
+    makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
+    MERGE_COST, WISH_COST, SLOT_PRICE, MAX_SLOTS
+};

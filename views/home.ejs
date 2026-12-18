@@ -1,0 +1,46 @@
+<%- include('partials/head', { title: 'Play', page: 'home' }) %>
+
+<section class="stats">
+    <div class="card stat"><span>Money</span><strong id="money">–</strong></div>
+    <div class="card stat"><span>Income</span><strong id="income">–</strong></div>
+    <div class="card stat"><span id="level">Level</span><progress id="xp" value="0" max="1"></progress><small id="xpText"></small></div>
+    <button class="card stat" id="wishes"><span>Wishes</span><strong id="wishCount">–</strong></button>
+</section>
+<p class="boosts" id="boosts"></p>
+
+<section>
+    <div class="section-head">
+        <h2>Crates</h2>
+        <div class="segmented" id="quantity">
+            <button data-count="1" aria-pressed="true">×1</button>
+            <button data-count="5" aria-pressed="false">×5</button>
+            <button data-count="10" aria-pressed="false">×10</button>
+        </div>
+    </div>
+    <div class="crates" id="crates"></div>
+</section>
+
+<section>
+    <div class="section-head">
+        <div class="segmented" id="tabs">
+            <button data-tab="inventory" aria-pressed="true">Inventory <small id="space"></small></button>
+            <button data-tab="collection" aria-pressed="false">Collection <small id="found"></small></button>
+        </div>
+        <div class="toolbar">
+            <input type="search" id="search" placeholder="Search pogs" aria-label="Search pogs">
+            <select id="sort" aria-label="Sort by">
+                <option value="name">Name</option>
+                <option value="rarity">Rarity</option>
+                <option value="value">Value</option>
+            </select>
+            <button id="sellAll">Sell all</button>
+            <button id="buySlots">Buy slots</button>
+        </div>
+    </div>
+    <div class="grid" id="grid"></div>
+</section>
+
+<dialog id="dialog"></dialog>
+<script src="/static/js/home.js" defer></script>
+
+<%- include('partials/foot') %>

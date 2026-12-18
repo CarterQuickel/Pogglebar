@@ -1,8 +1,0 @@
-const actions = [
-    [
-        {
-            name: "",
-            description: ""
-        }
-    ]
-]

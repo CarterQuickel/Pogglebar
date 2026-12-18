@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= title %> · Pogglebar</title>
+    <link rel="icon" href="/static/img/favicon.png">
+    <link rel="stylesheet" href="/static/css/app.css">
+    <script src="/static/js/common.js" defer></script>
+</head>
+<body>
+    <header class="nav">
+        <a class="brand" href="/"><img src="/static/img/favicon.png" alt=""><span>Pogglebar</span></a>
+        <nav>
+            <% for (const [id, href, label] of [['home', '/', 'Play'], ['trade', '/trade', 'Trade'], ['achievements', '/achievements', 'Achievements'], ['leaderboard', '/leaderboard', 'Leaderboard']]) { %>
+                <a href="<%= href %>" <%- page === id ? 'aria-current="page"' : '' %>><%= label %></a>
+            <% } %>
+        </nav>
+        <details class="menu">
+            <summary><img class="avatar" src="/avatar/<%= me.id %>" alt=""><span><%= me.name %></span></summary>
+            <div class="menu-items">
+                <label>Change picture<input type="file" id="avatarInput" accept="image/*" hidden></label>
+                <a href="https://github.com/CarterQuickel/Pogglebar/issues" target="_blank" rel="noopener">Report an issue</a>
+                <form method="post" action="/logout"><button>Log out</button></form>
+            </div>
+        </details>
+    </header>
+    <main>

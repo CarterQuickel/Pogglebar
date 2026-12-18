@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Trade Room', page: 'trade' }) %>
+
+<h1>Trade Room</h1>
+<p class="muted" id="banned" hidden>You are banned from trading.</p>
+
+<form class="card offer-form" id="offerForm">
+    <label>You give<select name="give" required></select></label>
+    <label>You want<select name="want" required></select></label>
+    <label class="grow">Message<input name="message" maxlength="200" placeholder="Optional"></label>
+    <button class="primary">Post offer</button>
+</form>
+
+<h2>Open offers</h2>
+<div class="offers" id="offers"></div>
+<script src="/static/js/trade.js" defer></script>
+
+<%- include('partials/foot') %>

@@ -1,0 +1,177 @@
+// Runs the real server against a stand-in for Formbar, starting from a v1 database.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+const Database = require('better-sqlite3');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pogglebar-'));
+const exchanges = [];
+let formbar;
+let server;
+let base;
+
+const listen = (srv) => new Promise((resolve) => srv.listen(0, () => resolve(srv.address().port)));
+
+function fakeFormbar(req, res) {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+        const id = Number(req.headers.authorization?.split('-')[1]);
+        const send = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+        if (req.url === '/api/v1/user/me') return id ? send(200, { id: String(id), displayName: id === 7 ? 'Veteran' : 'Rookie' }) : send(401, {});
+        const exchange = JSON.parse(body);
+        exchanges.push(exchange);
+        if (exchange.from.pin !== '1234') return send(401, { success: false, error: { message: 'Invalid PIN' } });
+        send(200, { success: true, data: { exchangeId: '1' } });
+    });
+}
+
+function writeLegacyDatabase(file) {
+    const db = new Database(file);
+    db.exec(`CREATE TABLE userSettings (uid INTEGER PRIMARY KEY, fid INTEGER, score INTEGER, inventory TEXT, Isize INTEGER,
+        xp INTEGER, level INTEGER, totalSold INTEGER, cratesOpened INTEGER, pogamount TEXT, achievements TEXT,
+        mergeCount INTEGER, highestCombo INTEGER, wish INTEGER, pfp TEXT, displayname TEXT)`);
+    const inventory = [
+        { name: 'CP', code2: 'CP0', pogcol: 'Black & Yellow', locked: true },
+        { name: 'Silver Pog', pogid: 286 }
+    ];
+    db.prepare(`INSERT INTO userSettings (fid, score, inventory, Isize, level, achievements, displayname)
+        VALUES (99, 5000, ?, 20, 4, ?, 'Veteran')`)
+        .run(JSON.stringify(inventory), JSON.stringify([[{ name: 'First Steps', status: true }]]));
+    db.close();
+}
+
+// A browser-like client that keeps its own cookie.
+async function client(id) {
+    let cookie = '';
+    const request = async (url, body, method = body ? 'POST' : 'GET') => {
+        const res = await fetch(base + url, {
+            method,
+            redirect: 'manual',
+            headers: { cookie, ...(body && { 'Content-Type': 'application/json' }) },
+            body: body && JSON.stringify(body)
+        });
+        cookie = res.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+        const text = await res.text();
+        return { status: res.status, location: res.headers.get('location'), text, json: text.startsWith('{') ? JSON.parse(text) : null };
+    };
+    if (id) {
+        await request('/auth/formbar');
+        assert.equal((await request(`/login?token=user-${id}`)).location, '/');
+    }
+    return request;
+}
+
+before(async () => {
+    formbar = http.createServer(fakeFormbar);
+    const formbarUrl = `http://localhost:${await listen(formbar)}`;
+    const probe = http.createServer();
+    const port = await listen(probe);
+    probe.close();
+    base = `http://localhost:${port}`;
+    writeLegacyDatabase(path.join(dir, 'old.sqlite'));
+
+    server = spawn(process.execPath, ['app.js'], {
+        cwd: path.join(__dirname, '..'),
+        env: {
+            ...process.env,
+            PORT: String(port), THIS_URL: `${base}/login`, FORMBAR_API_URL: formbarUrl, FORMBAR_CLIENT_URL: formbarUrl,
+            DB_FILE: path.join(dir, 'new.sqlite'), LEGACY_DB_FILE: path.join(dir, 'old.sqlite'), ADMIN_IDS: ''
+        },
+        stdio: ['ignore', 'pipe', 'inherit']
+    });
+    await new Promise((resolve, reject) => {
+        server.on('exit', reject);
+        server.stdout.on('data', (data) => String(data).includes('running') && resolve());
+    });
+});
+
+after(async () => {
+    server.kill();
+    formbar.close();
+    await new Promise((resolve) => server.on('exit', resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('login is required and can\'t be forced by a link', async () => {
+    const guest = await client();
+    assert.equal((await guest('/')).location, '/login');
+    assert.equal((await guest('/api/state')).status, 401);
+    assert.equal((await guest('/login?token=user-7')).status, 200);
+    assert.equal((await guest('/')).location, '/login');
+    const redirect = new URL((await guest('/auth/formbar')).location);
+    assert.equal(redirect.searchParams.get('redirectURL'), `${base}/login`);
+    assert.equal((await guest('/login?token=bad')).status, 401);
+});
+
+test('v1 saves are imported and claimed by name', async () => {
+    const veteran = await client(7);
+    const { state } = (await veteran('/api/state')).json;
+    assert.deepEqual(state.items, { CP0: 1, 'Silver Pog0': 1 });
+    assert.deepEqual(state.locked, ['CP0']);
+    assert.equal(state.slots, 20);
+    assert.ok(state.money >= 5000);
+    assert.match((await veteran('/achievements')).text, /First Steps/);
+});
+
+test('every page renders', async () => {
+    const player = await client(8);
+    for (const url of ['/', '/trade', '/achievements', '/leaderboard']) {
+        const res = await player(url);
+        assert.equal(res.status, 200, url);
+        assert.match(res.text, /Rookie/);
+    }
+    assert.equal((await player('/marketplace')).location, '/');
+});
+
+test('crates and slots are paid for through a Formbar exchange', async () => {
+    const player = await client(8);
+    const wrong = await player('/api/crates/0', { count: 1, pin: '0000' });
+    assert.equal(wrong.status, 402);
+    assert.equal(wrong.json.error, 'Invalid PIN');
+
+    const opened = await player('/api/crates/1', { count: 5, pin: '1234' });
+    assert.equal(opened.status, 200);
+    assert.equal(opened.json.pogs.length, 5);
+    assert.equal(opened.json.state.used, 5);
+    assert.ok(opened.json.unlocked.includes('First Steps'));
+    assert.deepEqual(exchanges.at(-1), {
+        from: { id: 8, type: 'user', offer: { 0: 500 }, pin: '1234' },
+        to: { id: 30, type: 'pool', request: {} },
+        reason: 'Pogglebar - Common Crate x5'
+    });
+
+    const charged = exchanges.length;
+    assert.equal((await player('/api/crates/0', { count: 10, pin: '1234' })).status, 400);
+    assert.equal((await player('/api/slots', { amount: 500, pin: '1234' })).status, 400);
+    assert.equal(exchanges.length, charged, 'nothing is charged when the request can\'t be filled');
+
+    assert.equal((await player('/api/slots', { amount: 4, pin: '1234' })).json.state.slots, 14);
+    assert.equal(exchanges.at(-1).from.offer[0], 100);
+
+    const [key, n] = Object.entries(opened.json.state.items)[0];
+    assert.equal((await player('/api/sell', { key, amount: n })).json.state.used, 5 - n);
+});
+
+test('trading', async () => {
+    const veteran = await client(7);
+    const player = await client(8);
+    await veteran('/api/lock', { key: 'CP0' });
+    assert.equal((await veteran('/api/trades', { give: 'CP0', want: 'CP1', message: '<b>hi</b>' })).status, 200);
+    const [offer] = (await player('/api/trades')).json.trades;
+    assert.equal(offer.name, 'Veteran');
+    assert.equal((await player(`/api/trades/${offer.id}`, undefined, 'DELETE')).status, 400);
+    assert.equal((await veteran(`/api/trades/${offer.id}/accept`, {})).status, 400);
+    assert.equal((await veteran(`/api/trades/${offer.id}`, undefined, 'DELETE')).status, 200);
+    assert.equal((await player('/api/trades')).json.trades.length, 0);
+});
+
+test('profile pictures are checked and served', async () => {
+    const player = await client(8);
+    assert.equal((await player('/api/avatar', { image: 'data:image/svg+xml;base64,AAAA' })).status, 400);
+    assert.equal((await player('/api/avatar', { image: 'data:image/png;base64,AAAA' })).status, 200);
+});

@@ -1,64 +1,33 @@
-<!DOCTYPE html>
-<html lang="en">
+<%- include('partials/head', { title: 'Leaderboard', page: 'leaderboard' }) %>
+<% const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }); %>
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="image/png" href="../static/icons/title/Pogglebar_Favicon.png" />
-    <title>Leaderboard</title>
-    <link rel="stylesheet" href="../static/css/leaderboard.css">
-</head>
+<h1>Leaderboard</h1>
+<ol class="podium">
+    <% players.slice(0, 3).forEach((p, i) => { %>
+        <li class="card place-<%= i + 1 %> <%= p.id === me.id ? 'you' : '' %>">
+            <b><%= ['1st', '2nd', '3rd'][i] %></b>
+            <img class="avatar big" src="/avatar/<%= p.id %>" alt="">
+            <strong><%= p.name %></strong>
+            <span>$<%= compact.format(p.money) %></span>
+            <small class="muted">Level <%= p.level %></small>
+        </li>
+    <% }) %>
+</ol>
 
-<body>
-    <div id="leadBanner">
-        <div class="leftstuff">
-            <div style="display: none" id="userdata">
-                <%= JSON.stringify(userdata) %>
-            </div>
-            <div style="display: none" id="scores">
-                <%= JSON.stringify(scores) %>
-            </div>
-            <h1 style="margin-left: 10px;">Leaderboard</h1>
-            </h4>
-            <div style="display: none" id="maxPogs">
-                <%= JSON.stringify(maxPogs) %>
-            </div>
-        </div>
-        <div class="rightstuff">
-            <a href="/collection" id="circleButton">
-                < </a>
-        </div>
-    </div>
-    <br>
-    <div id="flexcont">
-    <table class="board" style="width: 50%; border-collapse: collapse; color: white;">
-        <thead>
-            <tr>
-                <th>Rank</th>
-                <th>User</th>
-                <th>Score</th>
-                <th>Level</th>
-            </tr>
-        </thead>
+<% if (players.length > 3) { %>
+    <table class="card">
+        <thead><tr><th>Rank</th><th>Player</th><th>Level</th><th>Money</th></tr></thead>
         <tbody>
-            <% scores.forEach((score, index)=> { %>
-                <tr class="infobtn" data-index="<%= index %>">
-                    <td style="padding: 8px; text-align: center;">
-                        <%= index + 1 %>
-                    </td>
-                    <td style="padding: 8px; text-align: center;">
-                        <%= score.displayname %>
-                    </td>
-                    <td style="padding: 8px; text-align: center;">
-                        <%= score.score %>
-                    </td>
-                    <td style="padding: 8px; text-align: center;">
-                        <%= score.level %>
-                    </td>
+            <% players.slice(3).forEach((p, i) => { %>
+                <tr class="<%= p.id === me.id ? 'you' : '' %>">
+                    <td><%= i + 4 %></td>
+                    <td><img class="avatar" src="/avatar/<%= p.id %>" alt="" loading="lazy"> <%= p.name %></td>
+                    <td><%= p.level %></td>
+                    <td>$<%= compact.format(p.money) %></td>
                 </tr>
-                <% }) %>
+            <% }) %>
         </tbody>
     </table>
-    </div>
-</body>
-<script src="../static/js/leaderboard.js"></script>
+<% } %>
+
+<%- include('partials/foot') %>

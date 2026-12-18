@@ -1,58 +1,39 @@
-<!DOCTYPE html>
-<html lang="en">
+<%- include('partials/head', { title: 'Achievements', page: 'achievements' }) %>
+<%
+const earned = new Set(me.achievements);
+const total = Object.values(categories).flat();
+const done = total.filter((a) => earned.has(a.name)).length;
+%>
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="image/png" href="../static/icons/title/Pogglebar_Favicon.png" />
-    <title>Achievements</title>
-    <link rel="stylesheet" href="../static/css/achievements.css">
-</head>
+<h1>Achievements</h1>
+<div class="card summary">
+    <strong><%= done %> / <%= total.length %> unlocked</strong>
+    <progress value="<%= done %>" max="<%= total.length %>"></progress>
+</div>
+<nav class="chips">
+    <% for (const name of Object.keys(categories)) { %><a href="#<%= name %>"><%= name %></a><% } %>
+</nav>
 
-<body>
-    <div id="achievementsBanner">
-        <div class="leftstuff">
-            <div style="display: none" id="userdata">
-                <%= JSON.stringify(userdata) %>
-            </div>
-            <h1 style="margin-left: 10px;">Achievements</h1>
-            <div style="display: none" id="maxPogs">
-                <%= JSON.stringify(maxPogs) %>
-            </div>
-            <div style="display: none" id="pogList">
-                <%= JSON.stringify(pogList) %>
-            </div>
+<% for (const [category, list] of Object.entries(categories)) { %>
+    <section id="<%= category %>">
+        <div class="section-head">
+            <h2><%= category %></h2>
+            <span class="muted"><%= list.filter((a) => earned.has(a.name)).length %> / <%= list.length %></span>
         </div>
-        <div class="rightstuff"></div>
-        <a href="/collection" id="circleButton">
-            < </a>
-    </div>
-    </div>
-    <div id="contain" style="display: flex;">
-        <div class="progressCont">
-            <div id="progress"></div>
-            <div id="circles">
-                <button class="circle"></button>
-                <button class="circle">1</button>
-            </div>
+        <div class="achievements">
+            <% for (const a of list) { const got = earned.has(a.name); const hide = a.hidden && !got; %>
+                <article class="card achievement <%= got ? 'earned' : '' %>">
+                    <% if (hide) { %>
+                        <div class="icon">?</div>
+                        <div><h3>Secret</h3><p>Keep playing to find it.</p></div>
+                    <% } else { %>
+                        <img class="icon" src="<%= a.icon %>" alt="" loading="lazy">
+                        <div><h3><%= a.name %></h3><p><%= a.description %></p></div>
+                    <% } %>
+                </article>
+            <% } %>
         </div>
-    </div>
-    
-    <div id="infoBanner" style="display: none;"></div>
-    <div id="buttonBar">
-        <button id="collection" class="left" onclick="renderCollection()">Collection</button>
-        <button id="level" class="left" onclick="renderLevel()">Level</button>
-        <button id="progression" class="left" onclick="renderProgression()">Progression</button>
-        <button id="economy" class="left" onclick="renderEconomy()">Economy</button>
-        <button id="unique" class="left" onclick="renderUnique()">Unique</button>
-    </div>
-        
-    <div id="achievementsList">
-        Click on a panel to show specific achievements
-    </div>
-    <script src="../static/js/collectionJS/declarations.js"></script>
-    <script src="../static/js/achievements.js"></script>
-    <script src="../static/js/perktier.js"></script>
-</body>
+    </section>
+<% } %>
 
-</html>
+<%- include('partials/foot') %>
