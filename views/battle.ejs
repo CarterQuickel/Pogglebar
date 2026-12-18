@@ -1,0 +1,53 @@
+<%- include('partials/head', { title: 'Battle', page: 'battle' }) %>
+
+<div class="section-head">
+    <h1>Battle</h1>
+    <p class="muted" id="record"></p>
+</div>
+
+<div class="stack" id="lobby" hidden>
+    <section class="card stack">
+        <div class="section-head">
+            <h2>Your team</h2>
+            <div class="segmented" id="loadouts" aria-label="Loadout"></div>
+        </div>
+        <div class="team" id="team"></div>
+        <div class="actions" id="start">
+            <button id="practice">Practice vs bot</button>
+            <button class="primary" id="find">Find a match</button>
+        </div>
+        <div class="actions" id="waiting" hidden>
+            <span class="muted">Looking for an opponent…</span>
+            <button id="cancel">Cancel</button>
+        </div>
+    </section>
+    <section class="card stack">
+        <div class="section-head">
+            <h2>Perks <small class="muted" id="perkCount"></small></h2>
+            <button class="primary" id="claim" hidden></button>
+        </div>
+        <p class="muted">Each achievement earns one random perk. Equip perks by selecting a pog on your team.</p>
+        <div class="perks" id="perks"></div>
+    </section>
+</div>
+
+<div class="stack" id="arena" hidden>
+    <div class="section-head">
+        <h2 id="versus"></h2>
+        <button id="forfeit">Forfeit</button>
+    </div>
+    <div class="turns" id="order" aria-label="Turn order"></div>
+    <div class="fighters" id="foes"></div>
+    <div class="actions prompt">
+        <strong id="prompt" role="status"></strong>
+        <button class="primary" id="leave" hidden>Back to lobby</button>
+    </div>
+    <div class="fighters" id="allies"></div>
+    <div class="moves" id="moves"></div>
+    <ol class="card log" id="log"></ol>
+</div>
+
+<dialog id="dialog"></dialog>
+<script src="/static/js/battle.js" defer></script>
+
+<%- include('partials/foot') %>

@@ -147,6 +147,18 @@ function openCrates(player, index, count, now, random = Math.random) {
     });
 }
 
+// A player's very first Trash Crate is free.
+const hasFreeCrate = (player) => player.opened === 0;
+
+function buyCrates(player, index, count, now, random = Math.random) {
+    checkCrate(player, index, count);
+    const paid = index === 0 && hasFreeCrate(player) ? count - 1 : count;
+    const cost = CRATES[index].money * paid;
+    check(player.money >= cost, 'Not enough money');
+    player.money -= cost;
+    return openCrates(player, index, count, now, random);
+}
+
 function sell(player, key, amount) {
     check(Number.isInteger(amount) && amount > 0, 'Invalid amount');
     requireUnlocked(player, key, amount);
@@ -261,6 +273,7 @@ function view(player, now) {
         slots: player.slots,
         used: itemCount(player),
         wishes: player.wishes,
+        freeCrate: hasFreeCrate(player),
         items: player.items,
         combos: Object.fromEntries(combos),
         locked: player.locked,
@@ -277,7 +290,7 @@ function view(player, now) {
 
 module.exports = {
     GameError, check, newState, itemCount, quantity, maxXp, sellValue, income, accrue, add,
-    crateOdds, roll, checkCrate, openCrates, sell, sellAll, toggleLock, mergeTarget, merge,
+    crateOdds, roll, checkCrate, openCrates, buyCrates, sell, sellAll, toggleLock, mergeTarget, merge,
     makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
     MERGE_COST, WISH_COST, SLOT_PRICE, MAX_SLOTS
 };

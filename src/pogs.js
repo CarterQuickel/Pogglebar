@@ -13,12 +13,12 @@ const RARITIES = {
     Otherworldly: { income: 694206741, rank: 6 }
 };
 
-// Prices are in digipogs.
+// price is in digipogs. money is the much steeper in-game price.
 const CRATES = [
-    { name: 'Trash Crate', price: 20, odds: { Trash: 0.59, Common: 0.2, Uncommon: 0.2, Mythic: 0.007, Unique: 0.003 } },
-    { name: 'Common Crate', price: 100, odds: { Trash: 0.13, Common: 0.6, Uncommon: 0.16, Mythic: 0.1, Unique: 0.01 } },
-    { name: 'Uncommon Crate', price: 200, odds: { Trash: 0.11, Common: 0.4, Uncommon: 0.27, Mythic: 0.2, Unique: 0.02 } },
-    { name: 'Mythic Crate', price: 1400, odds: { Trash: 0.1, Common: 0.18, Uncommon: 0.17, Mythic: 0.5, Unique: 0.05 } }
+    { name: 'Trash Crate', price: 20, money: 1000, odds: { Trash: 0.59, Common: 0.2, Uncommon: 0.2, Mythic: 0.007, Unique: 0.003 } },
+    { name: 'Common Crate', price: 100, money: 5000, odds: { Trash: 0.13, Common: 0.6, Uncommon: 0.16, Mythic: 0.1, Unique: 0.01 } },
+    { name: 'Uncommon Crate', price: 200, money: 10000, odds: { Trash: 0.11, Common: 0.4, Uncommon: 0.27, Mythic: 0.2, Unique: 0.02 } },
+    { name: 'Mythic Crate', price: 1400, money: 70000, odds: { Trash: 0.1, Common: 0.18, Uncommon: 0.17, Mythic: 0.5, Unique: 0.05 } }
 ];
 
 // Only obtainable by merging. The ids match what old saves stored.

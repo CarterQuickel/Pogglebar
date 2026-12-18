@@ -25,7 +25,7 @@ function claimPerks(player, random = Math.random) {
 
 // Saves a loadout and makes it the selected one.
 function saveTeam(player, index, team) {
-    check(player.teams[index], 'Unknown loadout');
+    check(Number.isInteger(index) && player.teams[index], 'Unknown loadout');
     check(Array.isArray(team) && team.length <= TEAM_SIZE, `A team has at most ${TEAM_SIZE} pogs`);
     check(new Set(team.map((slot) => slot?.key)).size === team.length, 'Each pog can only be on the team once');
     for (const slot of team) {

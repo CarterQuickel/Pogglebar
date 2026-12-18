@@ -5,11 +5,13 @@ const { all, byKey } = require('./pogs');
 const { newState } = require('./game');
 const { PERKS } = require('./perks');
 
-function json(text, fallback) {
+// Every JSON column we read holds a list. Anything else counts as empty.
+function list(text) {
     try {
-        return JSON.parse(text) ?? fallback;
+        const value = JSON.parse(text);
+        return Array.isArray(value) ? value : [];
     } catch {
-        return fallback;
+        return [];
     }
 }
 
@@ -23,7 +25,7 @@ function findPog(item) {
 }
 
 function oldInventory(old, row, tables) {
-    const saved = json(row.inventory, []);
+    const saved = list(row.inventory);
     if (saved.length || !tables.has('inventory')) return saved;
     return old.prepare('SELECT pog_uid, quantity FROM inventory WHERE user_uid = ?').all(row.uid)
         .flatMap((r) => Array(r.quantity || 1).fill({ pogid: r.pog_uid }));
@@ -35,7 +37,7 @@ function oldTeams(old, row, tables, state) {
     const saved = old.prepare('SELECT * FROM team WHERE displayname = ?').get(row.displayname);
     if (!saved) return;
     state.teams = [1, 2, 3, 4].map((n) => {
-        const keys = json(saved[`loadout_${n}`], []).map((item) => item && all.find((p) => p.id === Number(item.id))?.key);
+        const keys = list(saved[`loadout_${n}`]).map((item) => item && all.find((p) => p.id === Number(item.id))?.key);
         return [...new Set(keys)].filter((key) => state.items[key]).slice(0, 4).map((key) => ({ key, perks: [] }));
     });
     state.team = [0, 1, 2, 3].includes(Number(saved.selected_team)) ? Number(saved.selected_team) : 0;
@@ -52,7 +54,7 @@ function convert(old, row, tables) {
         merges: row.mergeCount || 0,
         bestCombo: row.highestCombo || 0,
         wishes: row.wish || 0,
-        achievements: json(row.achievements, []).flat().filter((a) => a?.status).map((a) => a.name)
+        achievements: list(row.achievements).flat().filter((a) => a?.status).map((a) => a.name)
     });
     for (const item of oldInventory(old, row, tables)) {
         const pog = findPog(item);
@@ -60,9 +62,9 @@ function convert(old, row, tables) {
         state.items[pog.key] = (state.items[pog.key] || 0) + 1;
         if (item.locked && !state.locked.includes(pog.key)) state.locked.push(pog.key);
     }
-    const seen = json(row.pogamount, []).map(findPog).filter(Boolean).map((p) => p.key);
+    const seen = list(row.pogamount).map(findPog).filter(Boolean).map((p) => p.key);
     state.discovered = [...new Set([...seen, ...Object.keys(state.items)])];
-    const owned = json(row.perks, []).map((p) => p?.name ?? p);
+    const owned = list(row.perks).map((p) => p?.name ?? p);
     state.perks = PERKS.map((p) => p.name).filter((name) => owned.includes(name));
     oldTeams(old, row, tables, state);
     return state;
@@ -77,7 +79,7 @@ module.exports = function importLegacy(db, file) {
         if (!tables.has('userSettings')) return;
 
         const banned = tables.has('userBan')
-            ? json(old.prepare('SELECT bannedList FROM userBan').pluck().get(), [])
+            ? list(old.prepare('SELECT bannedList FROM userBan').pluck().get())
             : [];
         const isBanned = (row) => banned.some((b) => (b.fid && Number(b.fid) === row.fid) || (b.name && b.name === row.displayname));
 

@@ -31,9 +31,11 @@ app.use(auth.router);
 app.use(auth.requireLogin);
 app.use(require('./src/routes/game'));
 app.use(require('./src/routes/trades'));
+app.use(require('./src/routes/battle'));
 
 app.get('/', (req, res) => res.render('home'));
 app.get('/trade', (req, res) => res.render('trade'));
+app.get('/battle', (req, res) => res.render('battle'));
 app.get('/leaderboard', (req, res) => res.render('leaderboard', { players: db.top() }));
 
 app.get('/achievements', (req, res) => {

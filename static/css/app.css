@@ -135,6 +135,47 @@ dialog.wide { width: min(760px, calc(100vw - 32px)); }
 .reveal { animation: pop 0.35s ease-out backwards; box-shadow: 0 0 18px color-mix(in srgb, var(--rarity) 35%, transparent); }
 @keyframes pop { from { opacity: 0; transform: scale(0.6) rotate(-8deg); } }
 
+/* Battle stats, teams and perks */
+.bars { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; width: 100%; font-size: 0.75rem; text-align: left; }
+.bars dt { color: var(--muted); }
+.bars dd { line-height: 1; }
+.team { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.slot { gap: 6px; border-radius: var(--radius); }
+.empty-slot { display: grid; place-content: center; justify-items: center; min-height: 200px; border-style: dashed; color: var(--muted); }
+.plus { font-size: 2rem; }
+.notches { color: var(--gold); }
+.perks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.perk { display: grid; gap: 2px; align-content: start; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.perk small { color: var(--muted); }
+button[aria-pressed='true'].perk, button[aria-pressed='true'].move { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--surface)); }
+
+/* Arena */
+.turns { display: flex; gap: 6px; overflow-x: auto; padding: 2px; }
+.turns span { flex: none; border: 2px solid var(--danger); border-radius: 50%; }
+.turns span.mine { border-color: var(--accent); }
+.turns span:first-child { outline: 2px solid var(--gold); outline-offset: 1px; }
+.turns .disc { width: 34px; height: 34px; }
+.fighters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fighter { position: relative; display: grid; justify-items: center; align-content: start; gap: 3px; padding: 10px 6px; background: var(--surface); border-radius: var(--radius); overflow-wrap: anywhere; cursor: default; }
+.fighter:hover:not(.target) { border-color: var(--line); }
+.fighter.target { border-color: var(--accent); border-style: dashed; cursor: pointer; }
+.fighter.active { box-shadow: 0 0 0 2px var(--gold); }
+.fighter.down { opacity: 0.3; filter: grayscale(1); }
+.fighter .disc { width: min(72px, 100%); height: auto; aspect-ratio: 1; }
+.fighter strong { font-size: 0.85rem; line-height: 1.2; }
+.fighter small { font-size: 0.72rem; color: var(--muted); }
+.fighter small.notches { color: var(--gold); }
+.fighter progress { height: 6px; }
+.fighter progress.health::-webkit-progress-value { background: #4ade80; }
+.fighter progress.health::-moz-progress-bar { background: #4ade80; }
+.change { position: absolute; top: 30px; font-size: 1.2rem; font-weight: 800; color: var(--danger); text-shadow: 0 1px 3px #000; animation: rise 1.2s forwards; pointer-events: none; }
+.change.healed { color: #4ade80; }
+@keyframes rise { to { opacity: 0; transform: translateY(-28px); } }
+.prompt { justify-content: center; align-items: center; min-height: 38px; text-align: center; }
+.moves { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.move { display: grid; gap: 2px; align-content: start; }
+.log { list-style: none; max-height: 180px; overflow-y: auto; color: var(--muted); font-size: 0.85rem; }
+
 /* Trade */
 .offer-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .offer-form label { display: grid; gap: 4px; color: var(--muted); width: 230px; }

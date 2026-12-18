@@ -1,6 +1,20 @@
 # Pogglebar
 
-Open crates, collect pogs, unlock achievements and trade with your class.
+Open crates, collect pogs, unlock achievements, trade with your class and battle them.
+
+Crates cost digipogs, or far more in-game money. A player's first Trash Crate is free.
+
+## Battles
+
+Pick up to four pogs on the Battle page, then find an online match or practise against a bot.
+
+- A pog's class sets its health, attack, defense and speed, and its two special moves. Stats are in
+  `src/fighters.js`, moves in `src/battle.js`.
+- Rarity sets how many perk notches it has. Each achievement earns one random perk.
+- A turn lasts 30 seconds, then a basic attack is played for you. Missing three in a row loses.
+- Winning is worth 30 SR and losing costs 15. Practice battles don't count.
+
+Battles in progress are held in memory, so restarting the server ends them. Teams, perks and ranks are saved.
 
 ## Run it
 
@@ -15,7 +29,7 @@ npm start
 ## Data
 
 Saves live in `data/pogglebar.sqlite`. The first time the server starts with an empty database it
-imports v1 saves from `data/usersettings.sqlite`, which is left unchanged. A player takes over their
+imports v1 saves (including teams and perks) from `data/usersettings.sqlite`, which is left unchanged. A player takes over their
 imported save the first time they log in, matched by display name.
 
 ## Layout
@@ -25,6 +39,8 @@ imported save the first time they log in, matched by display name.
 | `app.js` | server setup and pages |
 | `src/game.js` | game rules |
 | `src/achievements.js` | achievement list |
+| `src/battle.js`, `src/fighters.js`, `src/perks.js` | battle engine, class stats and elements, perk cards |
+| `src/team.js`, `src/routes/battle.js` | loadouts and rank, matchmaking and turn timer |
 | `src/pogs.js` | crates, rarities and merge pogs |
 | `data/pogs.csv` | every pog that can drop from a crate |
 | `src/formbar.js` | Formbar login and digipog payments |

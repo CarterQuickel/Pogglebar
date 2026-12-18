@@ -49,6 +49,42 @@ function disc(pog, big = false) {
 
 const showError = (err) => toast(err.message, 'error');
 
+const $ = (id) => document.getElementById(id);
+const dialog = $('dialog');
+
+function openDialog(wide, ...content) {
+    dialog.className = wide ? 'wide' : '';
+    dialog.replaceChildren(el('div', { class: 'stack' }, content));
+    if (!dialog.open) dialog.showModal();
+}
+
+const closeDialog = () => dialog.close();
+const cancelButton = (label = 'Cancel') => el('button', { type: 'button', onclick: closeDialog }, label);
+dialog?.addEventListener('click', (e) => e.target === dialog && closeDialog());
+
+// Run a button's action once, showing any error.
+const action = (run) => async (event) => {
+    event.preventDefault();
+    const button = event.submitter ?? event.currentTarget;
+    button.disabled = true;
+    try {
+        await run();
+    } catch (err) {
+        showError(err);
+    }
+    button.disabled = false;
+};
+
+// Battle stats as labelled bars, scaled to the best of any class.
+const statBars = (pog) => el('dl', { class: 'bars' }, [['HP', pog.hp, 6600], ['ATK', pog.atk, 3200], ['DEF', pog.def, 2800], ['SPD', pog.spd, 150]]
+    .flatMap(([name, value, max]) => [
+        el('dt', {}, name),
+        el('dd', {}, el('progress', { value, max })),
+        el('dd', {}, String(value))
+    ]));
+
+const battleInfo = (pog) => el('p', { class: 'muted center' }, `${pog.role} (${pog.group}) · ${pog.element} · ${pog.notches} perk notches`);
+
 // Shrink profile pictures before uploading so pages stay fast.
 document.getElementById('avatarInput')?.addEventListener('change', async (event) => {
     try {

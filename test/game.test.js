@@ -23,6 +23,21 @@ test('crate odds add up, and luck improves them', () => {
     }
 });
 
+test('crates can be bought with in-game money, and the first Trash Crate is free', () => {
+    const p = player();
+    game.buyCrates(p, 0, 1, NOW, () => 0);
+    assert.equal(p.money, 0);
+    assert.throws(() => game.buyCrates(p, 0, 1, NOW), /Not enough money/);
+    p.money = 6000;
+    game.buyCrates(p, 0, 1, NOW, () => 0);
+    assert.equal(p.money, 5000);
+    game.buyCrates(p, 1, 1, NOW, () => 0);
+    assert.equal(p.money, 0);
+    assert.equal(game.itemCount(p), 3);
+    // Only the Trash Crate is ever free.
+    assert.throws(() => game.buyCrates(player(), 1, 1, NOW), /Not enough money/);
+});
+
 test('rolls only drop pogs from the CSV', () => {
     assert.equal(game.roll(CRATES[0], false, () => 0).rarity, 'Trash');
     assert.equal(game.roll(CRATES[0], false, () => 0.9999).rarity, 'Unique');

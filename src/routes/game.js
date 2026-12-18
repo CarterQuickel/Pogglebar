@@ -48,6 +48,9 @@ router.get('/api/state', (req, res) => res.json(play(req)));
 router.post('/api/crates/:index', async (req, res) => {
     const index = Number(req.params.index);
     const count = Number(req.body.count);
+    if (req.body.pay === 'money') {
+        return res.json(play(req, (player, now) => ({ pogs: game.buyCrates(player, index, count, now).map((pog) => pog.key) })));
+    }
     res.json(await purchase(req, {
         price: CRATES[index]?.price * count,
         reason: `${CRATES[index]?.name} x${count}`,

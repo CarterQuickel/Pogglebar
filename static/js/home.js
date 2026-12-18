@@ -1,6 +1,3 @@
-const $ = (id) => document.getElementById(id);
-const dialog = $('dialog');
-
 const BOOSTS = [
     ['income', 'Wish of Wealth', '+30% income for 5 minutes'],
     ['luck', 'Wish of Fortune', 'Better drop rates for 5 minutes'],
@@ -51,7 +48,12 @@ function crateCard(crate, index) {
         el('div', { class: 'odds' }, odds.map(([rarity, chance]) => el('i', { 'data-rarity': rarity, style: `flex:${chance}` }))),
         el('small', {}, odds.map(([rarity, chance]) => `${rarity} ${+(chance * 100).toFixed(1)}%`).join(' · ')),
         next && el('strong', { class: 'peek', 'data-rarity': next }, `Next: ${next}`),
-        el('button', { class: 'primary', onclick: () => buyCrates(index) }, `Open ×${quantity} · ${fmt(crate.price * quantity)} digipogs`));
+        index === 0 && state.freeCrate
+            ? el('button', { class: 'primary', onclick: action(() => payWithMoney(index, 1)) }, 'Open your free crate')
+            : [
+                el('button', { class: 'primary', onclick: () => buyCrates(index) }, `Open ×${quantity} · ${fmt(crate.price * quantity)} digipogs`),
+                el('button', { onclick: action(() => payWithMoney(index, quantity)) }, `Open ×${quantity} · $${fmt(crate.money * quantity)}`)
+            ]);
 }
 
 function pogTile(pog, { count, onclick, unknown = false }) {
@@ -116,32 +118,10 @@ function render() {
 
 /* ---------- Dialogs ---------- */
 
-function open(wide, ...content) {
-    dialog.className = wide ? 'wide' : '';
-    dialog.replaceChildren(el('div', { class: 'stack' }, content));
-    if (!dialog.open) dialog.showModal();
-}
-
-const close = () => dialog.close();
-const cancelButton = (label = 'Cancel') => el('button', { type: 'button', onclick: close }, label);
-
-// Run a button's action once, showing any error.
-const action = (run) => async (event) => {
-    event.preventDefault();
-    const button = event.submitter ?? event.currentTarget;
-    button.disabled = true;
-    try {
-        await run();
-    } catch (err) {
-        showError(err);
-    }
-    button.disabled = false;
-};
-
 function payForm(title, fields, total, buy) {
     const price = el('strong', {}, `${fmt(total())} digipogs`);
     const pin = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', required: '', maxlength: 6 });
-    open(false,
+    openDialog(false,
         el('h2', {}, title),
         el('form', { class: 'stack', onsubmit: action(() => buy(pin.value)), oninput: () => { price.textContent = `${fmt(total())} digipogs`; } },
             fields,
@@ -161,8 +141,13 @@ function buyCrates(index) {
     });
 }
 
+async function payWithMoney(index, count) {
+    const { pogs } = await send(`/api/crates/${index}`, { count, pay: 'money' });
+    reveal(pogs.map((key) => byKey.get(key)));
+}
+
 function reveal(pogs) {
-    open(pogs.length > 1,
+    openDialog(pogs.length > 1,
         el('h2', { class: 'center' }, 'You got'),
         el('div', { class: 'grid' }, pogs.map((pog, i) => {
             const tile = el('div', { class: 'pog reveal', 'data-rarity': pog.rarity, style: `animation-delay:${i * 0.12}s` },
@@ -190,19 +175,21 @@ function showPog(pog, manage = true) {
         button.disabled = disabled;
         return button;
     };
-    const stay = () => (state.items[pog.key] ? showPog(pog) : close());
+    const stay = () => (state.items[pog.key] ? showPog(pog) : closeDialog());
 
-    open(false,
+    openDialog(false,
         disc(pog, true),
         el('div', { class: 'center' },
             el('h2', {}, pog.name),
             el('p', { class: 'muted' }, `${pog.color} · by ${pog.creator}`),
             el('p', { class: 'tag', 'data-rarity': pog.rarity }, pog.rarity)),
         el('p', {}, pog.description),
+        battleInfo(pog),
+        statBars(pog),
         el('p', { class: 'muted' }, `Earns $${fmt(pog.income)}/s · sells for $${fmt(pog.sell)}${manage ? ` · you own ${count}` : ''}`),
         manage && el('div', { class: 'actions' },
             act('Sell 1', '/api/sell', { amount: 1 }, stay, locked),
-            count > 1 && act(`Sell all ${count}`, '/api/sell', { amount: count }, close, locked),
+            count > 1 && act(`Sell all ${count}`, '/api/sell', { amount: count }, closeDialog, locked),
             pog.mergesInto && act(`Merge ${mergeCost}`, '/api/merge', {}, () => { toast(`Merged into a ${byKey.get(pog.mergesInto).name}`); stay(); }, locked || count < mergeCost),
             pog.name === 'Dragon Ball' && act('Turn into a wish', '/api/wish', {}, stay, locked),
             act(locked ? 'Unlock' : 'Lock', '/api/lock', {}, stay)),
@@ -211,11 +198,11 @@ function showPog(pog, manage = true) {
 
 function showWishes() {
     const { wishCost } = catalog.rules;
-    open(false,
+    openDialog(false,
         el('h2', {}, 'Make a wish'),
         el('p', { class: 'muted' }, `You have ${state.wishes} of ${wishCost} wishes. Turn Dragon Balls into wishes to get more.`),
         BOOSTS.map(([type, name, description]) => {
-            const button = el('button', { onclick: action(async () => { await send('/api/boost', { type }); close(); }) },
+            const button = el('button', { onclick: action(async () => { await send('/api/boost', { type }); closeDialog(); }) },
                 el('strong', {}, name), el('br'), description);
             button.disabled = state.wishes < wishCost;
             return button;
@@ -229,7 +216,7 @@ function buySlots() {
     payForm('Buy inventory slots', el('label', {}, 'How many', amount), () => slotPrice * amount.value, async (pin) => {
         await send('/api/slots', { amount: Number(amount.value), pin });
         toast('Slots added');
-        close();
+        closeDialog();
     });
 }
 
@@ -266,7 +253,6 @@ $('sort').addEventListener('change', () => {
 $('wishes').addEventListener('click', showWishes);
 $('buySlots').addEventListener('click', buySlots);
 $('sellAll').addEventListener('click', () => sellListed().catch(showError));
-dialog.addEventListener('click', (e) => e.target === dialog && close());
 
 (async () => {
     try {

@@ -34,7 +34,9 @@ function writeLegacyDatabase(file) {
     const db = new Database(file);
     db.exec(`CREATE TABLE userSettings (uid INTEGER PRIMARY KEY, fid INTEGER, score INTEGER, inventory TEXT, Isize INTEGER,
         xp INTEGER, level INTEGER, totalSold INTEGER, cratesOpened INTEGER, pogamount TEXT, achievements TEXT,
-        mergeCount INTEGER, highestCombo INTEGER, wish INTEGER, pfp TEXT, displayname TEXT)`);
+        mergeCount INTEGER, highestCombo INTEGER, wish INTEGER, pfp TEXT, displayname TEXT, perks TEXT);
+        CREATE TABLE team (displayname TEXT PRIMARY KEY, selected_team TEXT,
+        loadout_1 TEXT, loadout_2 TEXT, loadout_3 TEXT, loadout_4 TEXT)`);
     const inventory = [
         { name: 'CP', code2: 'CP0', pogcol: 'Black & Yellow', locked: true },
         { name: 'Silver Pog', pogid: 286 }
@@ -42,6 +44,10 @@ function writeLegacyDatabase(file) {
     db.prepare(`INSERT INTO userSettings (fid, score, inventory, Isize, level, achievements, displayname)
         VALUES (99, 5000, ?, 20, 4, ?, 'Veteran')`)
         .run(JSON.stringify(inventory), JSON.stringify([[{ name: 'First Steps', status: true }]]));
+    db.prepare('UPDATE userSettings SET perks = ?').run(JSON.stringify([{ name: 'Thorns' }, { name: 'Not a perk' }]));
+    // v1 teams held { id, name }. The third loadout is junk and should be skipped.
+    db.prepare('INSERT INTO team VALUES (\'Veteran\', \'1\', NULL, ?, \'{"a":1}\', NULL)')
+        .run(JSON.stringify([{ id: '286', name: 'Silver Pog' }, null, { id: '999999', name: 'Gone' }]));
     db.close();
 }
 
@@ -116,11 +122,15 @@ test('v1 saves are imported and claimed by name', async () => {
     assert.equal(state.slots, 20);
     assert.ok(state.money >= 5000);
     assert.match((await veteran('/achievements')).text, /First Steps/);
+    const { teams, selected, perks } = (await veteran('/api/team')).json;
+    assert.deepEqual(perks, ['Thorns']);
+    assert.equal(selected, 1);
+    assert.deepEqual(teams, [[], [{ key: 'Silver Pog0', perks: [] }], [], []]);
 });
 
 test('every page renders', async () => {
     const player = await client(8);
-    for (const url of ['/', '/trade', '/achievements', '/leaderboard']) {
+    for (const url of ['/', '/battle', '/trade', '/achievements', '/leaderboard']) {
         const res = await player(url);
         assert.equal(res.status, 200, url);
         assert.match(res.text, /Rookie/);
@@ -155,6 +165,79 @@ test('crates and slots are paid for through a Formbar exchange', async () => {
 
     const [key, n] = Object.entries(opened.json.state.items)[0];
     assert.equal((await player('/api/sell', { key, amount: n })).json.state.used, 5 - n);
+});
+
+test('crates bought with in-game money skip Formbar', async () => {
+    const player = await client(9);
+    const before = exchanges.length;
+    assert.equal((await player('/api/state')).json.state.freeCrate, true);
+    const free = await player('/api/crates/0', { count: 1, pay: 'money' });
+    assert.equal(free.json.pogs.length, 1);
+    assert.equal(free.json.state.freeCrate, false);
+    assert.equal(free.json.state.money >= 300, true, 'the free crate costs nothing');
+    assert.equal((await player('/api/crates/0', { count: 1, pay: 'money' })).json.error, 'Not enough money');
+    assert.equal(exchanges.length, before);
+});
+
+// A player with one pog from their free crate, set as their team.
+async function battler(id) {
+    const player = await client(id);
+    const [key] = (await player('/api/crates/0', { count: 1, pay: 'money' })).json.pogs;
+    assert.equal((await player('/api/team', { index: 0, team: [{ key, perks: [] }] })).status, 200);
+    return player;
+}
+
+test('two players battle each other online', async () => {
+    const empty = await client(12);
+    assert.match((await empty('/api/battle/queue', {})).json.error, /team/);
+
+    const [first, second] = [await battler(10), await battler(11)];
+    assert.equal((await first('/api/battle/queue', {})).json.status, 'waiting');
+    assert.equal((await first('/api/battle')).json.status, 'waiting');
+    assert.equal((await second('/api/battle/queue', {})).json.status, 'battle');
+    assert.equal((await first('/api/battle/queue', {})).status, 400, 'already in a battle');
+
+    const players = [first, second];
+    let view = (await first('/api/battle')).json;
+    assert.equal(view.side, 0);
+    for (let turn = 0; !view.result; turn++) {
+        assert.ok(turn < 250, 'battle never ended');
+        const active = view.units.find((u) => u.uid === view.active);
+        const mover = players[active.side];
+        const idle = players[1 - active.side];
+        const { moves } = (await mover('/api/battle')).json;
+        assert.equal((await idle('/api/battle/act', { kind: 'basic', target: active.uid })).status, 400);
+        const basic = moves.find((m) => m.kind === 'basic');
+        const res = await mover('/api/battle/act', { kind: 'basic', target: basic.targets[0] });
+        assert.equal(res.status, 200, res.text);
+        view = res.json;
+    }
+
+    const results = [(await first('/api/battle')).json.result, (await second('/api/battle')).json.result];
+    const records = [(await first('/api/team')).json, (await second('/api/team')).json];
+    results.forEach((result, i) => {
+        assert.equal(records[i].wins, result === 'win' ? 1 : 0);
+        assert.equal(records[i].sr, result === 'win' ? 30 : 0);
+    });
+    assert.equal((await first('/api/battle/leave', {})).json.status, 'idle');
+});
+
+test('practice battles and forfeits', async () => {
+    const player = await battler(13);
+    const started = (await player('/api/battle/practice', {})).json;
+    assert.equal(started.status, 'battle');
+    assert.equal(started.units.length, 2);
+    const ended = (await player('/api/battle/forfeit', {})).json;
+    assert.equal(ended.result, 'loss');
+    assert.equal((await player('/api/team')).json.losses, 0, 'practice doesn\'t count');
+});
+
+test('achievements earn perks', async () => {
+    const player = await battler(14);
+    assert.ok((await player('/api/team')).json.claimable >= 1);
+    const claimed = (await player('/api/perks/claim', {})).json;
+    assert.equal(claimed.claimable, 0);
+    assert.equal(claimed.perks.length, claimed.granted.length);
 });
 
 test('trading', async () => {
