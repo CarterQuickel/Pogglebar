@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="<%= me.theme %>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,7 @@
     <header class="nav">
         <a class="brand" href="/"><img src="/static/img/favicon.png" alt=""><span>Pogglebar</span></a>
         <nav>
-            <% for (const [id, href, label] of [['home', '/', 'Play'], ['battle', '/battle', 'Battle'], ['trade', '/trade', 'Trade'], ['achievements', '/achievements', 'Achievements'], ['leaderboard', '/leaderboard', 'Leaderboard']]) { %>
+            <% for (const [id, href, label] of [['home', '/', 'Play'], ['shop', '/shop', 'Shop'], ['battle', '/battle', 'Battle'], ['trade', '/trade', 'Trade'], ['achievements', '/achievements', 'Achievements'], ['leaderboard', '/leaderboard', 'Leaderboard']]) { %>
                 <a href="<%= href %>" <%- page === id ? 'aria-current="page"' : '' %>><%= label %></a>
             <% } %>
         </nav>

@@ -9,7 +9,7 @@ function el(tag, props = {}, ...children) {
         if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
         else node.setAttribute(name, value);
     }
-    node.append(...children.flat().filter((child) => child !== false && child != null));
+    node.append(...children.flat(Infinity).filter((child) => child !== false && child != null));
     return node;
 }
 

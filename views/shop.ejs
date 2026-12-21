@@ -1,0 +1,22 @@
+<%- include('partials/head', { title: 'Shop', page: 'shop' }) %>
+
+<section class="stats">
+    <div class="card stat"><span>Money</span><strong id="money">–</strong></div>
+    <div class="card stat"><span>Income</span><strong id="income">–</strong></div>
+</section>
+<p class="boosts" id="boosts"></p>
+
+<section>
+    <div class="section-head"><h2>Boosts</h2><small class="muted">Paid for with money</small></div>
+    <div class="shop" id="boostList"></div>
+</section>
+
+<section>
+    <div class="section-head"><h2>Themes</h2><small class="muted">Buy once, switch any time</small></div>
+    <div class="shop" id="themeList"></div>
+</section>
+
+<dialog id="dialog"></dialog>
+<script src="/static/js/shop.js" defer></script>
+
+<%- include('partials/foot') %>

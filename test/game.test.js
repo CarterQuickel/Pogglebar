@@ -121,3 +121,23 @@ test('completionist can be unlocked', () => {
     assert.ok(game.unlockAchievements(p, 20, NOW).includes('Completionist'));
     assert.ok(all.length > 270);
 });
+
+test('shop: themes are bought with money, owned once, and can be equipped', () => {
+    const p = player({ money: 30000 });
+    game.buyTheme(p, 'ocean');
+    assert.equal(p.theme, 'ocean');
+    assert.equal(p.money, 5000);
+    assert.throws(() => game.buyTheme(p, 'ocean'), /already own/);
+    assert.throws(() => game.buyTheme(p, 'gold'), /Not enough/);
+    assert.throws(() => game.equipTheme(p, 'gold'), /don't own/);
+    game.equipTheme(p, 'default');
+    assert.equal(p.theme, 'default');
+});
+
+test('shop: boosts cost money and start the boost', () => {
+    const p = player({ money: 25000 });
+    game.buyBoost(p, 'income', NOW);
+    assert.equal(p.money, 5000);
+    assert.ok(p.boosts.income > NOW);
+    assert.throws(() => game.buyBoost(p, 'luck', NOW), /Not enough/);
+});

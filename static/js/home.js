@@ -58,10 +58,9 @@ function crateCard(crate, index) {
 
 function pogTile(pog, { count, onclick, unknown = false }) {
     const bonus = state.combos[pog.name];
-    return el('button', { class: unknown ? 'pog unknown' : 'pog', 'data-rarity': pog.rarity, onclick },
+    const label = unknown ? '???' : `${pog.name} (${pog.color})`;
+    return el('button', { class: unknown ? 'pog unknown' : 'pog', 'data-rarity': pog.rarity, title: label, 'aria-label': label, onclick },
         unknown ? el('span', { class: 'disc' }, '?') : disc(pog),
-        el('strong', {}, unknown ? '???' : pog.name),
-        !unknown && el('small', {}, pog.color),
         count && el('span', { class: 'count' }, `×${count}`),
         count && bonus && el('span', { class: 'combo', title: 'Combo bonus' }, `+${Math.round((bonus - 1) * 100)}%`),
         count && state.locked.includes(pog.key) && el('span', { class: 'lock', title: 'Locked' }, '🔒'));

@@ -35,6 +35,7 @@ app.use(require('./src/routes/battle'));
 
 app.get('/', (req, res) => res.render('home'));
 app.get('/trade', (req, res) => res.render('trade'));
+app.get('/shop', (req, res) => res.render('shop'));
 app.get('/battle', (req, res) => res.render('battle'));
 app.get('/leaderboard', (req, res) => res.render('leaderboard', { players: db.top() }));
 

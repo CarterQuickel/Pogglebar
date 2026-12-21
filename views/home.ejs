@@ -8,37 +8,39 @@
 </section>
 <p class="boosts" id="boosts"></p>
 
-<section>
-    <div class="section-head">
-        <h2>Crates</h2>
-        <div class="segmented" id="quantity">
-            <button data-count="1" aria-pressed="true">×1</button>
-            <button data-count="5" aria-pressed="false">×5</button>
-            <button data-count="10" aria-pressed="false">×10</button>
+<div class="play">
+    <section class="tray">
+        <div class="section-head">
+            <div class="segmented" id="tabs">
+                <button data-tab="inventory" aria-pressed="true">Inventory <small id="space"></small></button>
+                <button data-tab="collection" aria-pressed="false">Collection <small id="found"></small></button>
+            </div>
+            <div class="toolbar">
+                <input type="search" id="search" placeholder="Search pogs" aria-label="Search pogs">
+                <select id="sort" aria-label="Sort by">
+                    <option value="name">Name</option>
+                    <option value="rarity">Rarity</option>
+                    <option value="value">Value</option>
+                </select>
+                <button id="sellAll">Sell all</button>
+                <button id="buySlots">Buy slots</button>
+            </div>
         </div>
-    </div>
-    <div class="crates" id="crates"></div>
-</section>
+        <div class="grid" id="grid"></div>
+    </section>
 
-<section>
-    <div class="section-head">
-        <div class="segmented" id="tabs">
-            <button data-tab="inventory" aria-pressed="true">Inventory <small id="space"></small></button>
-            <button data-tab="collection" aria-pressed="false">Collection <small id="found"></small></button>
+    <aside class="side card">
+        <div class="section-head">
+            <h2>Crates</h2>
+            <div class="segmented" id="quantity">
+                <button data-count="1" aria-pressed="true">×1</button>
+                <button data-count="5" aria-pressed="false">×5</button>
+                <button data-count="10" aria-pressed="false">×10</button>
+            </div>
         </div>
-        <div class="toolbar">
-            <input type="search" id="search" placeholder="Search pogs" aria-label="Search pogs">
-            <select id="sort" aria-label="Sort by">
-                <option value="name">Name</option>
-                <option value="rarity">Rarity</option>
-                <option value="value">Value</option>
-            </select>
-            <button id="sellAll">Sell all</button>
-            <button id="buySlots">Buy slots</button>
-        </div>
-    </div>
-    <div class="grid" id="grid"></div>
-</section>
+        <div class="crates" id="crates"></div>
+    </aside>
+</div>
 
 <dialog id="dialog"></dialog>
 <script src="/static/js/home.js" defer></script>

@@ -43,6 +43,8 @@ router.get('/api/pogs', (req, res) => res.json({
     rules: { mergeCost: game.MERGE_COST, wishCost: game.WISH_COST, slotPrice: game.SLOT_PRICE, maxSlots: game.MAX_SLOTS }
 }));
 
+router.get('/api/shop', (req, res) => res.json({ themes: game.THEMES, boosts: game.SHOP_BOOSTS }));
+
 router.get('/api/state', (req, res) => res.json(play(req)));
 
 router.post('/api/crates/:index', async (req, res) => {
@@ -76,6 +78,9 @@ const actions = {
     merge: (player, { key }) => game.merge(player, key),
     wish: (player, { key }) => game.makeWish(player, key),
     boost: (player, { type }, now) => game.useBoost(player, type, now),
+    'shop/boost': (player, { type }, now) => game.buyBoost(player, type, now),
+    'shop/theme': (player, { id }) => game.buyTheme(player, id),
+    'shop/equip': (player, { id }) => game.equipTheme(player, id),
     inspect: (player) => { player.inspected = true; }
 };
 

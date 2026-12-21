@@ -24,7 +24,7 @@ function check(condition, message) {
 
 const newState = () => ({
     slots: 10, xp: 0, level: 1, sold: 0, opened: 0, merges: 0, bestCombo: 0, wishes: 0,
-    inspected: false, seenAt: 0, boosts: {}, items: {}, locked: [], discovered: [], achievements: [],
+    inspected: false, seenAt: 0, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
     // Battle
     perks: [], teams: [[], [], [], []], team: 0, sr: 0, wins: 0, losses: 0
 });
@@ -207,16 +207,60 @@ function makeWish(player, key) {
     player.wishes++;
 }
 
-function useBoost(player, type, now) {
-    check(['income', 'luck', 'clarity'].includes(type), 'Unknown boost');
-    check(player.wishes >= WISH_COST, `You need ${WISH_COST} wishes`);
-    player.wishes -= WISH_COST;
+function startBoost(player, type, now) {
     if (type !== 'clarity') {
         player.boosts[type] = now + BOOST_MS;
         return;
     }
     const lucky = player.boosts.luck > now;
     player.boosts.clarity = { until: now + BOOST_MS, left: 5, next: CRATES.map((crate) => roll(crate, lucky).key) };
+}
+
+function useBoost(player, type, now) {
+    check(['income', 'luck', 'clarity'].includes(type), 'Unknown boost');
+    check(player.wishes >= WISH_COST, `You need ${WISH_COST} wishes`);
+    player.wishes -= WISH_COST;
+    startBoost(player, type, now);
+}
+
+// Shop. Themes are colour schemes; boosts are the same ones wishes give, bought with money.
+const THEMES = [
+    { id: 'default', name: 'Midnight', price: 0, colors: ['#0f1117', '#181b25', '#8b7cf6'] },
+    { id: 'ocean', name: 'Ocean', price: 25000, colors: ['#08141f', '#0f2233', '#38bdf8'] },
+    { id: 'forest', name: 'Forest', price: 25000, colors: ['#0c150f', '#14231a', '#4ade80'] },
+    { id: 'sunset', name: 'Sunset', price: 60000, colors: ['#1a0f14', '#2a1820', '#fb923c'] },
+    { id: 'rose', name: 'Rose', price: 60000, colors: ['#190e16', '#2a1627', '#f472b6'] },
+    { id: 'light', name: 'Daylight', price: 100000, colors: ['#f3f4f8', '#ffffff', '#6d5ef0'] },
+    { id: 'gold', name: 'Royal Gold', price: 250000, colors: ['#14110a', '#221d10', '#fbbf24'] }
+];
+const SHOP_BOOSTS = [
+    { type: 'income', name: 'Wealth Boost', description: '+30% income for 5 minutes', price: 20000 },
+    { type: 'luck', name: 'Fortune Boost', description: 'Better drop rates for 5 minutes', price: 15000 },
+    { type: 'clarity', name: 'Clarity Boost', description: 'See the rarity of your next 5 crates', price: 10000 }
+];
+
+function buyBoost(player, type, now) {
+    const item = SHOP_BOOSTS.find((boost) => boost.type === type);
+    check(item, 'Unknown boost');
+    check(player.money >= item.price, 'Not enough money');
+    player.money -= item.price;
+    startBoost(player, type, now);
+}
+
+function buyTheme(player, id) {
+    const theme = THEMES.find((t) => t.id === id);
+    check(theme, 'Unknown theme');
+    check(!player.themes.includes(id), 'You already own that theme');
+    check(player.money >= theme.price, 'Not enough money');
+    player.money -= theme.price;
+    player.themes.push(id);
+    player.theme = id;
+}
+
+function equipTheme(player, id) {
+    check(THEMES.some((t) => t.id === id), 'Unknown theme');
+    check(id === 'default' || player.themes.includes(id), 'You don\'t own that theme');
+    player.theme = id;
 }
 
 function checkSlots(player, amount) {
@@ -273,6 +317,8 @@ function view(player, now) {
         slots: player.slots,
         used: itemCount(player),
         wishes: player.wishes,
+        themes: player.themes,
+        theme: player.theme,
         freeCrate: hasFreeCrate(player),
         items: player.items,
         combos: Object.fromEntries(combos),
@@ -291,6 +337,6 @@ function view(player, now) {
 module.exports = {
     GameError, check, newState, itemCount, quantity, maxXp, sellValue, income, accrue, add,
     crateOdds, roll, checkCrate, openCrates, buyCrates, sell, sellAll, toggleLock, mergeTarget, merge,
-    makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
+    makeWish, useBoost, buyBoost, buyTheme, equipTheme, THEMES, SHOP_BOOSTS, checkSlots, swap, unlockAchievements, view,
     MERGE_COST, WISH_COST, SLOT_PRICE, MAX_SLOTS
 };
