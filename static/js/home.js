@@ -43,15 +43,16 @@ function renderBoosts() {
 function crateCard(crate, index) {
     const next = state.boosts.clarity?.next[index];
     const odds = Object.entries(crate.odds);
-    return el('article', { class: 'card crate' },
+    return el('article', { class: 'card crate', 'data-crate': index },
+        el('div', { class: 'crate-art' }, el('span', { class: 'box' }, '📦'), el('span', { class: 'sparkle s1' }, '✦'), el('span', { class: 'sparkle s2' }, '✦')),
         el('h3', {}, crate.name),
         el('div', { class: 'odds' }, odds.map(([rarity, chance]) => el('i', { 'data-rarity': rarity, style: `flex:${chance}` }))),
         el('small', {}, odds.map(([rarity, chance]) => `${rarity} ${+(chance * 100).toFixed(1)}%`).join(' · ')),
         next && el('strong', { class: 'peek', 'data-rarity': next }, `Next: ${next}`),
         index === 0 && state.freeCrate
-            ? el('button', { class: 'primary', onclick: action(() => payWithMoney(index, 1)) }, 'Open your free crate')
+            ? el('button', { class: 'primary open', onclick: action(() => payWithMoney(index, 1)) }, '🎁 Open your FREE crate!')
             : [
-                el('button', { class: 'primary', onclick: () => buyCrates(index) }, `Open ×${quantity} · ${fmt(crate.price * quantity)} digipogs`),
+                el('button', { class: 'primary open', onclick: () => buyCrates(index) }, `⚡ OPEN ×${quantity} · ${fmt(crate.price * quantity)} digipogs`),
                 el('button', { onclick: action(() => payWithMoney(index, quantity)) }, `Open ×${quantity} · $${fmt(crate.money * quantity)}`)
             ]);
 }
@@ -130,24 +131,65 @@ function payForm(title, fields, total, buy) {
     pin.focus();
 }
 
-function buyCrates(index) {
+function buyCrates(index, count = quantity) {
     const crate = catalog.crates[index];
-    const count = quantity;
     if (state.used + count > state.slots) return toast('Not enough inventory space', 'error');
     payForm(`${crate.name} ×${count}`, null, () => crate.price * count, async (pin) => {
         const { pogs } = await send(`/api/crates/${index}`, { count, pin });
-        reveal(pogs.map((key) => byKey.get(key)));
+        await reveal(pogs.map((key) => byKey.get(key)), () => buyCrates(index, count));
     });
 }
 
 async function payWithMoney(index, count) {
     const { pogs } = await send(`/api/crates/${index}`, { count, pay: 'money' });
-    reveal(pogs.map((key) => byKey.get(key)));
+    await reveal(pogs.map((key) => byKey.get(key)), () => payWithMoney(index, count).catch(showError));
 }
 
-function reveal(pogs) {
+const RARITIES = ['Trash', 'Common', 'Uncommon', 'Mythic', 'Unique', 'Otherworldly'];
+const best = (pogs) => pogs.reduce((a, b) => (RARITIES.indexOf(b.rarity) > RARITIES.indexOf(a.rarity) ? b : a));
+
+// A slot-machine style reel that slows down and lands on the best pog.
+function spin(top) {
+    const face = el('div', { class: 'reel-face' });
+    const faces = catalog.pogs.filter((pog) => pog.img);
+    const show = (pog) => {
+        face.dataset.rarity = pog.rarity;
+        face.replaceChildren(disc(pog, true));
+    };
+    openDialog(false, el('h2', { class: 'center' }, 'Opening…'), el('div', { class: 'reel' }, face));
+    return new Promise((resolve) => {
+        let delay = 60;
+        let elapsed = 0;
+        const tick = () => {
+            elapsed += delay;
+            if (elapsed >= 1400) {
+                show(top);
+                face.classList.add('landed');
+                return setTimeout(resolve, 450);
+            }
+            show(faces[Math.floor(Math.random() * faces.length)] ?? top);
+            delay *= 1.12;
+            setTimeout(tick, delay);
+        };
+        tick();
+    });
+}
+
+function confetti(rank) {
+    const colors = ['#fbbf24', '#e879f9', '#22d3ee', '#4ade80', '#f87171', '#fff'];
+    return el('div', { class: 'confetti' }, Array.from({ length: 24 + rank * 14 }, () => el('i', {
+        style: `--x:${Math.round(Math.random() * 360 - 180)}px;--y:${Math.round(-60 - Math.random() * 260)}px;--r:${Math.round(Math.random() * 720)}deg;--c:${colors[Math.floor(Math.random() * colors.length)]};animation-delay:${(Math.random() * 0.25).toFixed(2)}s`
+    })));
+}
+
+async function reveal(pogs, again) {
+    const top = best(pogs);
+    await spin(top);
+    const rank = RARITIES.indexOf(top.rarity);
     openDialog(pogs.length > 1,
-        el('h2', { class: 'center' }, 'You got'),
+        el('div', { class: 'burst', 'data-rarity': top.rarity, 'data-rank': rank }),
+        rank >= 3 && confetti(rank),
+        el('h2', { class: 'center' }, rank >= 4 ? `✨ ${top.rarity.toUpperCase()}! ✨` : rank === 3 ? 'Nice pull!' : 'You got'),
         el('div', { class: 'grid' }, pogs.map((pog, i) => {
             const tile = el('div', { class: 'pog reveal', 'data-rarity': pog.rarity, style: `animation-delay:${i * 0.12}s` },
                 disc(pog, pogs.length === 1),
@@ -157,7 +199,8 @@ function reveal(pogs) {
             if (pogs.length === 1) tile.style.gridColumn = '1 / -1';
             return tile;
         })),
-        el('div', { class: 'actions' }, cancelButton('Done')));
+        el('div', { class: 'actions' }, cancelButton('Done'),
+            again && el('button', { class: 'primary open', onclick: () => { closeDialog(); again(); } }, '🔁 Open again')));
 }
 
 function showPog(pog, manage = true) {
