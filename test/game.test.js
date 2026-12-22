@@ -122,26 +122,6 @@ test('completionist can be unlocked', () => {
     assert.ok(all.length > 270);
 });
 
-test('shop: themes are bought with money, owned once, and can be equipped', () => {
-    const p = player({ money: 30000 });
-    game.buyTheme(p, 'ocean');
-    assert.equal(p.theme, 'ocean');
-    assert.equal(p.money, 5000);
-    assert.throws(() => game.buyTheme(p, 'ocean'), /already own/);
-    assert.throws(() => game.buyTheme(p, 'gold'), /Not enough/);
-    assert.throws(() => game.equipTheme(p, 'gold'), /don't own/);
-    game.equipTheme(p, 'default');
-    assert.equal(p.theme, 'default');
-});
-
-test('shop: boosts cost money and start the boost', () => {
-    const p = player({ money: 25000 });
-    game.buyBoost(p, 'income', NOW);
-    assert.equal(p.money, 5000);
-    assert.ok(p.boosts.income > NOW);
-    assert.throws(() => game.buyBoost(p, 'luck', NOW), /Not enough/);
-});
-
 test('clicking pays a small amount, is rate limited, and crits', () => {
     const p = player({ clickAt: NOW });
     const never = () => 0.99;
@@ -193,4 +173,54 @@ test('skill bonuses apply to income, selling, slots and crates', () => {
     assert.ok(game.income(p, NOW) > game.income(plain, NOW));
     assert.equal(game.totalSlots(p), 12);
     assert.equal(game.sell(p, 'CP0', 1).earned, game.sellValue(byKey.get('CP0'), 0.05));
+});
+
+test('the battle pass has 80 tiers, a few free, and every cosmetic appears once', () => {
+    const cosmetics = require('../src/cosmetics');
+    assert.equal(cosmetics.TRACK.length, 80);
+    assert.deepEqual(cosmetics.TRACK.filter((t) => t.free).map((t) => t.tier), cosmetics.FREE_TIERS);
+    const seen = cosmetics.TRACK.filter((t) => t.reward.kind === 'cosmetic').map((t) => `${t.reward.slot}:${t.reward.id}`);
+    assert.equal(new Set(seen).size, seen.length);
+    const total = Object.values(cosmetics.CATALOG).reduce((sum, list) => sum + list.length, 0);
+    assert.equal(seen.length, total);
+});
+
+test('pass xp comes from playing, and tiers need the premium pass', () => {
+    const p = player({ clickAt: NOW });
+    assert.equal(game.passTier(p), 1);
+    game.claimTier(p, 1, NOW);
+    assert.deepEqual(p.owned, ['title:newcomer']);
+    assert.throws(() => game.claimTier(p, 1, NOW), /already/);
+    assert.throws(() => game.claimTier(p, 4, NOW), /haven't reached/);
+    game.gainPass(p, 300);
+    assert.equal(game.passTier(p), 4);
+    game.claimTier(p, 4, NOW);
+    assert.equal(p.money, 5000);
+    assert.throws(() => game.claimTier(p, 2, NOW), /premium/);
+    assert.throws(() => game.claimAll(p, NOW), /Nothing to claim/);
+    p.pass.premium = true;
+    assert.equal(game.claimAll(p, NOW), 2);
+    assert.equal(p.pass.claimed.length, 4);
+    game.gainPass(p, 1e9);
+    assert.equal(game.passTier(p), 80);
+    game.click(p, 1, NOW);
+    game.openCrates(p, 0, 1, NOW);
+    assert.ok(p.pass.xp > 0);
+});
+
+test('cosmetics must be owned to wear, and can be taken off', () => {
+    const p = player({ owned: ['border:gold'], themes: ['ocean'] });
+    game.equip(p, 'border', 'gold');
+    assert.equal(p.look.border, 'gold');
+    assert.throws(() => game.equip(p, 'border', 'bronze'), /don't own/);
+    assert.throws(() => game.equip(p, 'border', 'nope'), /Unknown/);
+    assert.throws(() => game.equip(p, 'cape', 'gold'), /Unknown/);
+    game.equip(p, 'border', null);
+    assert.equal(p.look.border, undefined);
+    game.equip(p, 'theme', 'ocean');
+    assert.equal(p.theme, 'ocean');
+    assert.throws(() => game.equip(p, 'theme', 'gold'), /don't own/);
+    game.equip(p, 'theme', null);
+    assert.equal(p.theme, 'default');
+    assert.deepEqual(require('../src/cosmetics').publicLook({ font: 'serif', title: 'baron', banner: 'bogus' }), { font: 'serif', title: 'baron', titleText: 'Pog Baron' });
 });

@@ -2,6 +2,7 @@
 const { CRATES, MERGE_CHAIN, byKey, droppable } = require('./pogs');
 const categories = require('./achievements');
 const skills = require('./skills');
+const cosmetics = require('./cosmetics');
 
 const MERGE_COST = 5;
 const WISH_COST = 7;
@@ -28,7 +29,7 @@ function check(condition, message) {
 
 const newState = () => ({
     slots: 10, xp: 0, level: 1, sold: 0, opened: 0, merges: 0, bestCombo: 0, wishes: 0,
-    inspected: false, seenAt: 0, skills: [], clicks: 0, clickBank: CLICK_BUCKET, clickAt: 0, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
+    inspected: false, seenAt: 0, skills: [], bonusPoints: 0, pass: { xp: 0, premium: false, claimed: [] }, owned: [], look: {}, clicks: 0, clickBank: CLICK_BUCKET, clickAt: 0, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
     // Battle
     perks: [], teams: [[], [], [], []], team: 0, sr: 0, wins: 0, losses: 0
 });
@@ -95,6 +96,7 @@ function click(player, count, now, random = Math.random) {
     }
     player.money += earned;
     player.clicks += taken;
+    gainPass(player, taken * PASS_XP.click);
     return { clicks: taken, earned, crits };
 }
 
@@ -190,6 +192,7 @@ function openCrates(player, index, count, now, random = Math.random) {
         pog ??= roll(crate, lucky, random);
         add(player, pog.key);
         player.opened++;
+        gainPass(player, PASS_XP.crate);
         gainXp(player, pog.income * player.level * (1 + skills.skillStats(player).xp));
         return pog;
     });
@@ -247,6 +250,7 @@ function merge(player, key) {
     add(player, key, -MERGE_COST);
     add(player, target);
     player.merges++;
+    gainPass(player, PASS_XP.merge);
     player.sold += MERGE_COST;
 }
 
@@ -274,44 +278,63 @@ function useBoost(player, type, now) {
     startBoost(player, type, now);
 }
 
-// Shop. Themes are colour schemes; boosts are the same ones wishes give, bought with money.
-const THEMES = [
-    { id: 'default', name: 'Midnight', price: 0, colors: ['#0f1117', '#181b25', '#8b7cf6'] },
-    { id: 'ocean', name: 'Ocean', price: 25000, colors: ['#08141f', '#0f2233', '#38bdf8'] },
-    { id: 'forest', name: 'Forest', price: 25000, colors: ['#0c150f', '#14231a', '#4ade80'] },
-    { id: 'sunset', name: 'Sunset', price: 60000, colors: ['#1a0f14', '#2a1820', '#fb923c'] },
-    { id: 'rose', name: 'Rose', price: 60000, colors: ['#190e16', '#2a1627', '#f472b6'] },
-    { id: 'light', name: 'Daylight', price: 100000, colors: ['#f3f4f8', '#ffffff', '#6d5ef0'] },
-    { id: 'gold', name: 'Royal Gold', price: 250000, colors: ['#14110a', '#221d10', '#fbbf24'] }
-];
-const SHOP_BOOSTS = [
-    { type: 'income', name: 'Wealth Boost', description: '+30% income for 5 minutes', price: 20000 },
-    { type: 'luck', name: 'Fortune Boost', description: 'Better drop rates for 5 minutes', price: 15000 },
-    { type: 'clarity', name: 'Clarity Boost', description: 'See the rarity of your next 5 crates', price: 10000 }
-];
+// Battle pass. XP comes from playing; each tier holds one reward. Free tiers need no premium pass.
+const PASS_XP = { crate: 20, click: 0.5, merge: 20, achievement: 100, win: 100, loss: 40, draw: 40 };
+const MAX_PASS_XP = (cosmetics.PASS_TIERS - 1) * cosmetics.XP_PER_TIER;
 
-function buyBoost(player, type, now) {
-    const item = SHOP_BOOSTS.find((boost) => boost.type === type);
-    check(item, 'Unknown boost');
-    check(player.money >= item.price, 'Not enough money');
-    player.money -= item.price;
-    startBoost(player, type, now);
+const passTier = (player) => Math.min(cosmetics.PASS_TIERS, 1 + Math.floor(player.pass.xp / cosmetics.XP_PER_TIER));
+
+function gainPass(player, amount) {
+    player.pass.xp = Math.min(MAX_PASS_XP, player.pass.xp + amount);
 }
 
-function buyTheme(player, id) {
-    const theme = THEMES.find((t) => t.id === id);
-    check(theme, 'Unknown theme');
-    check(!player.themes.includes(id), 'You already own that theme');
-    check(player.money >= theme.price, 'Not enough money');
-    player.money -= theme.price;
-    player.themes.push(id);
-    player.theme = id;
+const ownsCosmetic = (player, slot, id) => (slot === 'theme'
+    ? id === cosmetics.DEFAULT_THEME.id || player.themes.includes(id)
+    : player.owned.includes(`${slot}:${id}`));
+
+function grant(player, reward, now) {
+    if (reward.kind === 'money') player.money += reward.amount;
+    else if (reward.kind === 'points') player.bonusPoints += reward.amount;
+    else if (reward.kind === 'boost') startBoost(player, reward.type, now);
+    else if (!ownsCosmetic(player, reward.slot, reward.id)) {
+        if (reward.slot === 'theme') player.themes.push(reward.id);
+        else player.owned.push(`${reward.slot}:${reward.id}`);
+    }
 }
 
-function equipTheme(player, id) {
-    check(THEMES.some((t) => t.id === id), 'Unknown theme');
-    check(id === 'default' || player.themes.includes(id), 'You don\'t own that theme');
-    player.theme = id;
+function canClaim(player, tier) {
+    const entry = cosmetics.TRACK[tier - 1];
+    return Boolean(entry) && tier <= passTier(player) && !player.pass.claimed.includes(tier) && (entry.free || player.pass.premium);
+}
+
+function claimTier(player, tier, now) {
+    check(Number.isInteger(tier) && cosmetics.TRACK[tier - 1], 'Unknown tier');
+    check(!player.pass.claimed.includes(tier), 'You already claimed that reward');
+    check(tier <= passTier(player), 'You haven\'t reached that tier yet');
+    check(cosmetics.TRACK[tier - 1].free || player.pass.premium, 'That reward needs the premium pass');
+    grant(player, cosmetics.TRACK[tier - 1].reward, now);
+    player.pass.claimed.push(tier);
+}
+
+function claimAll(player, now) {
+    const tiers = cosmetics.TRACK.map((entry) => entry.tier).filter((tier) => canClaim(player, tier));
+    check(tiers.length, 'Nothing to claim');
+    for (const tier of tiers) claimTier(player, tier, now);
+    return tiers.length;
+}
+
+// Wear something you own, or pass null to take it off.
+function equip(player, slot, id) {
+    check(cosmetics.SLOTS[slot], 'Unknown cosmetic type');
+    if (id === null || id === undefined) {
+        if (slot === 'theme') player.theme = cosmetics.DEFAULT_THEME.id;
+        else delete player.look[slot];
+        return;
+    }
+    check(cosmetics.find(slot, id), 'Unknown cosmetic');
+    check(ownsCosmetic(player, slot, id), 'You don\'t own that');
+    if (slot === 'theme') player.theme = id;
+    else player.look[slot] = id;
 }
 
 function checkSlots(player, amount) {
@@ -352,6 +375,7 @@ function unlockAchievements(player, rank, now) {
         .filter((a) => !player.achievements.includes(a.name) && a.test(stats))
         .map((a) => a.name);
     player.achievements.push(...unlocked);
+    gainPass(player, unlocked.length * PASS_XP.achievement);
     return unlocked;
 }
 
@@ -372,6 +396,13 @@ function view(player, now) {
         wishes: player.wishes,
         themes: player.themes,
         theme: player.theme,
+        me: { id: player.id, name: player.name },
+        look: player.look,
+        owned: player.owned,
+        pass: {
+            xp: player.pass.xp, tier: passTier(player), premium: player.pass.premium, claimed: player.pass.claimed,
+            claimable: cosmetics.TRACK.filter((entry) => canClaim(player, entry.tier)).map((entry) => entry.tier)
+        },
         freeCrate: hasFreeCrate(player),
         click: clickValue(player, now),
         clicks: player.clicks,
@@ -400,6 +431,6 @@ function view(player, now) {
 module.exports = {
     GameError, check, newState, itemCount, quantity, maxXp, sellValue, income, accrue, add,
     crateOdds, roll, checkCrate, openCrates, buyCrates, sell, sellAll, toggleLock, mergeTarget, merge,
-    click, clickValue, buySkill, respec, totalSlots, makeWish, useBoost, buyBoost, buyTheme, equipTheme, THEMES, SHOP_BOOSTS, checkSlots, swap, unlockAchievements, view,
+    click, clickValue, buySkill, gainPass, PASS_XP, passTier, claimTier, claimAll, equip, canClaim, respec, totalSlots, makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
     MERGE_COST, WISH_COST, SLOT_PRICE, MAX_SLOTS
 };

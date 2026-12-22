@@ -273,3 +273,29 @@ test('clicking and the skill tree work over the API', async () => {
     assert.equal((await fan('/api/skills/buy', { id: 'tap0' })).status, 200);
     assert.deepEqual((await fan('/api/state')).json.state.skills, ['tap0']);
 });
+
+test('the battle pass: free tiers, premium purchase through Formbar, and equipping', async () => {
+    const fan = await client(7);
+    const pass = (await fan('/api/pass')).json;
+    assert.equal(pass.tiers.length, 80);
+    assert.equal(pass.price, 500);
+    assert.equal((await fan('/shop')).location, '/');
+    assert.match((await fan('/pass')).text, /Battle Pass/);
+    // The first tier is free.
+    assert.equal((await fan('/api/pass/claim', { tier: 1 })).status, 200);
+    assert.equal((await fan('/api/pass/equip', { slot: 'title', id: 'newcomer' })).json.state.look.title, 'newcomer');
+    assert.equal((await fan('/api/pass/equip', { slot: 'title', id: 'baron' })).status, 400);
+    // Premium costs 500 digipogs and needs the right PIN.
+    const before = exchanges.length;
+    assert.equal((await fan('/api/pass/premium', { pin: '0000' })).status, 402);
+    const bought = await fan('/api/pass/premium', { pin: '1234' });
+    assert.equal(bought.status, 200);
+    assert.equal(bought.json.state.pass.premium, true);
+    assert.equal(Object.values(exchanges.at(-1).from.offer)[0], 500);
+    assert.equal(exchanges.length, before + 2);
+    assert.equal((await fan('/api/pass/premium', { pin: '1234' })).status, 400);
+    // Other pages show the look to everyone.
+    assert.match((await fan('/leaderboard')).text, /data-banner|class="plate/);
+    const trades = (await fan('/api/trades')).json;
+    assert.ok(Array.isArray(trades.trades));
+});

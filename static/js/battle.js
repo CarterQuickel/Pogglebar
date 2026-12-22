@@ -186,6 +186,7 @@ function fighter(unit, move) {
     return el('button', {
         class: classes.filter(Boolean).join(' '),
         'data-rarity': unit.rarity,
+        'data-border': battle.sides[unit.side].look?.border || '',
         title: [unit.color, unit.element, ...unit.perks].join(' · '),
         onclick: () => targetable && play(move.kind, unit.uid)
     },
@@ -206,7 +207,7 @@ function drawArena() {
     const active = byUid.get(battle.active);
     const points = '●'.repeat(sides[side].sp) + '○'.repeat(5 - sides[side].sp);
 
-    $('versus').textContent = `${sides[side].name} vs ${sides[1 - side].name}${battle.practice ? ' (practice)' : ''}`;
+    $('versus').replaceChildren(nameplate(sides[side]), el('span', { class: 'muted' }, battle.practice ? 'vs (practice)' : 'vs'), nameplate(sides[1 - side]));
     $('order').replaceChildren(...order.map((uid) => {
         const unit = byUid.get(uid);
         return el('span', { class: unit.side === side ? 'mine' : 'theirs', 'data-rarity': unit.rarity, title: `${unit.name} (${unit.color})` }, disc(unit));

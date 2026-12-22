@@ -6,6 +6,7 @@ const team = require('../team');
 const engine = require('../battle');
 const { PERKS, BASE_SLOTS } = require('../perks');
 const { droppable } = require('../pogs');
+const { publicLook } = require('../cosmetics');
 
 const TURN_MS = 30 * 1000;
 const BOT_MS = 900;
@@ -99,7 +100,7 @@ function enter(req, res) {
     game.check(roster.length, 'Add at least one pog to your team first');
     matches.delete(id);
     if (waiting?.id === id) waiting = null;
-    return { id, name: res.locals.me.name, team: roster };
+    return { id, name: res.locals.me.name, look: publicLook(res.locals.me.look), team: roster };
 }
 
 function current(req) {

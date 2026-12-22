@@ -9,6 +9,16 @@ Crates cost digipogs, or far more in-game money. A player's first Trash Crate is
 Your pogs orbit a big centre button on the Play page, and clicking it pays a little money. Clicks are rate limited on the server.
 Points from levels, crates opened and achievements are spent in the skill tree (`src/skills.js`), which boosts clicks, income, selling, slots and more.
 
+## Battle pass
+
+The Battle Pass replaces the shop. It has 80 tiers, each with one reward, and XP comes from opening crates, clicking, merging,
+achievements and battles. Only a few tiers (`FREE_TIERS` in `src/cosmetics.js`) can be claimed for free. The premium pass costs
+500 digipogs, paid through Formbar like crates, and lets you claim every tier you have reached.
+
+Rewards are themes, button skins, battle borders for team pogs, banners, titles, name fonts and colours and avatar frames, plus a
+little money, boosts and skill points. Banners, titles, fonts, colours, frames and borders are shown to other players on the
+leaderboard, in trades and in battles. To add a cosmetic, add it to `CATALOG` in `src/cosmetics.js` and give its id a CSS rule.
+
 ## Battles
 
 Pick up to four pogs on the Battle page, then find an online match or practise against a bot.
@@ -44,6 +54,7 @@ imported save the first time they log in, matched by display name.
 | `app.js` | server setup and pages |
 | `src/game.js` | game rules |
 | `src/skills.js` | skill tree |
+| `src/cosmetics.js`, `src/plate.js` | battle pass rewards, name plates |
 | `src/achievements.js` | achievement list |
 | `src/battle.js`, `src/fighters.js`, `src/perks.js` | battle engine, class stats and elements, perk cards |
 | `src/team.js`, `src/routes/battle.js` | loadouts and rank, matchmaking and turn timer |

@@ -61,6 +61,7 @@ function renderOrbit() {
     const hidden = Object.keys(state.items).length ? 0 : 1;
     $('orbitHint').hidden = !hidden;
     $('coreValue').textContent = `+$${fmt(state.click)}`;
+    $('core').dataset.skin = state.look.skin || '';
     $('orbitInfo').textContent = `${fmt(state.used)} pogs collected · ${Math.round(state.crit * 100)}% crit for ×${+state.critMult.toFixed(2)} · ${fmt(state.clicks)} total clicks`;
 }
 

@@ -49,6 +49,16 @@ function disc(pog, big = false) {
 
 const showError = (err) => toast(err.message, 'error');
 
+// A player's avatar, name and title, dressed in whatever they have equipped. look comes from the server's publicLook.
+function nameplate(person, { compact = false } = {}) {
+    const look = person.look || {};
+    return el('span', { class: compact ? 'plate compact' : 'plate', 'data-banner': (!compact && look.banner) || '' },
+        el('img', { class: 'avatar', src: `/avatar/${person.id}`, alt: '', 'data-frame': look.frame || '' }),
+        el('span', { class: 'who' },
+            el('b', { class: 'pname', 'data-font': look.font || '', 'data-color': look.color || '' }, person.name),
+            !compact && look.titleText && el('small', { class: 'ptitle' }, look.titleText)));
+}
+
 const $ = (id) => document.getElementById(id);
 const dialog = $('dialog');
 

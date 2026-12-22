@@ -120,7 +120,7 @@ const SKILLS = build();
 const byId = new Map(SKILLS.map((skill) => [skill.id, skill]));
 
 // Points come from levelling up, opening crates and earning achievements.
-const pointsEarned = (player) => (player.level - 1) + Math.floor(player.opened / 25) + Math.floor(player.achievements.length / 2);
+const pointsEarned = (player) => (player.level - 1) + (player.bonusPoints || 0) + Math.floor(player.opened / 25) + Math.floor(player.achievements.length / 2);
 const owned = (player) => (player.skills || []).map((id) => byId.get(id)).filter(Boolean);
 const pointsSpent = (player) => owned(player).reduce((sum, skill) => sum + skill.cost, 0);
 const pointsLeft = (player) => pointsEarned(player) - pointsSpent(player);

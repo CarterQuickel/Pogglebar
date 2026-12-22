@@ -1,0 +1,32 @@
+<%- include('partials/head', { title: 'Battle Pass', page: 'pass' }) %>
+
+<div class="pass">
+    <header class="card pass-head">
+        <div>
+            <h1>Battle Pass</h1>
+            <small class="muted">80 tiers · a few free rewards, everything else is premium</small>
+        </div>
+        <div class="pass-progress">
+            <div class="pass-level"><strong id="passTier">Tier 1</strong><small class="muted" id="passXpText"></small></div>
+            <progress id="passXp" value="0" max="1"></progress>
+        </div>
+        <div class="pass-actions">
+            <button id="claimAll" hidden></button>
+            <span class="premium-badge" id="premiumBadge" hidden>★ Premium</span>
+            <button class="primary" id="goPremium" hidden></button>
+        </div>
+    </header>
+
+    <section class="card pass-stage" id="stage" aria-live="polite"></section>
+
+    <section class="track-wrap" aria-label="Reward tiers">
+        <button id="trackPrev" aria-label="Earlier tiers">‹</button>
+        <div class="track" id="track"></div>
+        <button id="trackNext" aria-label="Later tiers">›</button>
+    </section>
+</div>
+
+<dialog id="dialog"></dialog>
+<script src="/static/js/pass.js" defer></script>
+
+<%- include('partials/foot') %>

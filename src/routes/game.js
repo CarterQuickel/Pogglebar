@@ -3,6 +3,7 @@ const db = require('../db');
 const formbar = require('../formbar');
 const game = require('../game');
 const skills = require('../skills');
+const cosmetics = require('../cosmetics');
 const { all, CRATES } = require('../pogs');
 const { adminIds } = require('../config');
 
@@ -48,7 +49,10 @@ router.get('/api/skills', (req, res) => res.json({
     skills: skills.SKILLS, branches: skills.BRANCHES.map(({ id, name, color, angle }) => ({ id, name, color, angle }))
 }));
 
-router.get('/api/shop', (req, res) => res.json({ themes: game.THEMES, boosts: game.SHOP_BOOSTS }));
+router.get('/api/pass', (req, res) => res.json({
+    tiers: cosmetics.TRACK, catalog: cosmetics.CATALOG, themes: cosmetics.THEMES, slots: cosmetics.SLOTS,
+    price: cosmetics.PASS_PRICE, xpPerTier: cosmetics.XP_PER_TIER, boosts: cosmetics.BOOST_NAMES
+}));
 
 router.get('/api/state', (req, res) => res.json(play(req)));
 
@@ -63,6 +67,15 @@ router.post('/api/crates/:index', async (req, res) => {
         reason: `${CRATES[index]?.name} x${count}`,
         validate: (player) => game.checkCrate(player, index, count),
         apply: (player, now) => ({ pogs: game.openCrates(player, index, count, now).map((pog) => pog.key) })
+    }));
+});
+
+router.post('/api/pass/premium', async (req, res) => {
+    res.json(await purchase(req, {
+        price: cosmetics.PASS_PRICE,
+        reason: 'Premium Battle Pass',
+        validate: (player) => game.check(!player.pass.premium, 'You already have the premium pass'),
+        apply: (player) => { player.pass.premium = true; }
     }));
 });
 
@@ -83,9 +96,9 @@ const actions = {
     merge: (player, { key }) => game.merge(player, key),
     wish: (player, { key }) => game.makeWish(player, key),
     boost: (player, { type }, now) => game.useBoost(player, type, now),
-    'shop/boost': (player, { type }, now) => game.buyBoost(player, type, now),
-    'shop/theme': (player, { id }) => game.buyTheme(player, id),
-    'shop/equip': (player, { id }) => game.equipTheme(player, id),
+    'pass/claim': (player, { tier }, now) => game.claimTier(player, Number(tier), now),
+    'pass/claim-all': (player, body, now) => ({ claimed: game.claimAll(player, now) }),
+    'pass/equip': (player, { slot, id }) => game.equip(player, slot, id),
     click: (player, { count }, now) => game.click(player, Number(count), now),
     'skills/buy': (player, { id }) => game.buySkill(player, id),
     'skills/reset': (player) => game.respec(player),

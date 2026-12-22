@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const game = require('../game');
 const { byKey } = require('../pogs');
+const { publicLook } = require('../cosmetics');
 
 const router = express.Router();
 
@@ -18,7 +19,7 @@ router.get('/api/trades', (req, res) => {
         locked: me.locked,
         banned: me.banned,
         trades: db.trades().map((t) => ({
-            id: t.id, playerId: t.player_id, name: t.name, give: t.give, want: t.want,
+            id: t.id, playerId: t.player_id, name: t.name, look: publicLook(JSON.parse(t.state).look), give: t.give, want: t.want,
             message: t.message, createdAt: t.created_at, mine: t.player_id === me.id
         }))
     });

@@ -1,5 +1,5 @@
 // Loadouts, perk rewards and battle rank. Like game.js, this only changes the player object.
-const { check, quantity } = require('./game');
+const { check, quantity, gainPass, PASS_XP } = require('./game');
 const { byKey } = require('./pogs');
 const { PERKS, fits } = require('./perks');
 
@@ -44,6 +44,7 @@ const fighters = (player) => player.teams[player.team]
 
 // result is 'win', 'loss' or 'draw'.
 function record(player, result) {
+    gainPass(player, PASS_XP[result]);
     if (result === 'win') {
         player.wins++;
         player.sr += 30;

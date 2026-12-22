@@ -44,7 +44,7 @@ const sql = {
     setAvatar: db.prepare('UPDATE players SET avatar = ? WHERE id = ?'),
     rank: db.prepare('SELECT COUNT(*) + 1 AS rank FROM players WHERE money > ?'),
     top: db.prepare('SELECT id, name, money, state FROM players ORDER BY money DESC LIMIT 50'),
-    trades: db.prepare(`SELECT trades.*, players.name FROM trades
+    trades: db.prepare(`SELECT trades.*, players.name, players.state FROM trades
         JOIN players ON players.id = player_id ORDER BY trades.id DESC LIMIT 50`),
     trade: db.prepare('SELECT * FROM trades WHERE id = ?'),
     addTrade: db.prepare('INSERT INTO trades (player_id, give, want, message, created_at) VALUES (?, ?, ?, ?, ?)'),

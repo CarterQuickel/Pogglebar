@@ -8,6 +8,7 @@ const categories = require('./src/achievements');
 const auth = require('./src/routes/auth');
 
 const app = express();
+app.locals.plate = require('./src/plate');
 const asset = (dir) => path.join(config.root, 'static', dir);
 
 app.set('view engine', 'ejs');
@@ -35,7 +36,7 @@ app.use(require('./src/routes/battle'));
 
 app.get('/', (req, res) => res.render('home'));
 app.get('/trade', (req, res) => res.render('trade'));
-app.get('/shop', (req, res) => res.render('shop'));
+app.get('/pass', (req, res) => res.render('pass'));
 app.get('/battle', (req, res) => res.render('battle'));
 app.get('/leaderboard', (req, res) => res.render('leaderboard', { players: db.top() }));
 

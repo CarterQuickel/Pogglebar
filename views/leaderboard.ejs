@@ -6,8 +6,7 @@
     <% players.slice(0, 3).forEach((p, i) => { %>
         <li class="card place-<%= i + 1 %> <%= p.id === me.id ? 'you' : '' %>">
             <b><%= ['1st', '2nd', '3rd'][i] %></b>
-            <img class="avatar big" src="/avatar/<%= p.id %>" alt="">
-            <strong><%= p.name %></strong>
+            <%- plate(p) %>
             <span>$<%= compact.format(p.money) %></span>
             <small class="muted">Level <%= p.level %></small>
         </li>
@@ -21,7 +20,7 @@
             <% players.slice(3).forEach((p, i) => { %>
                 <tr class="<%= p.id === me.id ? 'you' : '' %>">
                     <td><%= i + 4 %></td>
-                    <td><img class="avatar" src="/avatar/<%= p.id %>" alt="" loading="lazy"> <%= p.name %></td>
+                    <td><%- plate(p) %></td>
                     <td><%= p.level %></td>
                     <td>$<%= compact.format(p.money) %></td>
                 </tr>

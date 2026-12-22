@@ -385,7 +385,7 @@ function makeUnit({ pog, perks }, side, pos, owner) {
 function createBattle(sides, random = Math.random) {
     const battle = {
         random, time: 0, actions: 0, active: null, winner: null, log: [],
-        sides: sides.map(({ id, name }) => ({ id, name, sp: 3 })),
+        sides: sides.map(({ id, name, look }) => ({ id, name, look, sp: 3 })),
         units: sides.flatMap(({ name, team }, side) => team.map((slot, pos) => makeUnit(slot, side, pos, name)))
     };
     // A little noise so equal speeds don't always favour the same side.
@@ -474,7 +474,7 @@ function view(battle, side) {
         active: over ? null : battle.active,
         order: over ? [] : upcoming(battle),
         result: !over ? null : battle.winner === 'draw' ? 'draw' : battle.winner === side ? 'win' : 'loss',
-        sides: battle.sides.map(({ name, sp }) => ({ name, sp })),
+        sides: battle.sides.map(({ id, name, sp, look }) => ({ id, name, sp, look })),
         units: battle.units.map((u) => ({
             uid: u.uid, side: u.side, name: u.name, color: u.color, rarity: u.rarity, img: u.img, role: u.role,
             element: u.element, perks: u.perks, hp: u.hp, max: u.max, shield: u.shield, energy: u.energy,

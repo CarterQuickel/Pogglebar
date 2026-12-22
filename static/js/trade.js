@@ -46,8 +46,7 @@ function offerCard(trade) {
     }
     return el('article', { class: trade.mine ? 'card offer you' : 'card offer' },
         el('header', {},
-            el('img', { class: 'avatar', src: `/avatar/${trade.playerId}`, alt: '' }),
-            el('strong', {}, trade.mine ? 'Your offer' : trade.name),
+            nameplate({ id: trade.playerId, name: trade.mine ? 'Your offer' : trade.name, look: trade.look }),
             el('time', {}, new Date(trade.createdAt).toLocaleDateString())),
         el('div', { class: 'swap' }, side('Gives', trade.give), '⇄', side('Wants', trade.want)),
         trade.message && el('p', {}, trade.message),
