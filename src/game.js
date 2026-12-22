@@ -6,6 +6,13 @@ const cosmetics = require('./cosmetics');
 
 const MERGE_COST = 5;
 const WISH_COST = 7;
+// Wishes are permanent. Each costs WISH_COST wishes and raises one upgrade a level, up to max.
+const WISH_UPGRADES = {
+    cost: { name: 'Wish of Thrift', max: 5, per: 0.05, text: 'Every crate costs 5% less, in digipogs and in money' },
+    luck: { name: 'Wish of Fortune', max: 5, per: 0.15, text: 'Mythic and Unique drop rates are 15% higher' },
+    bulk: { name: 'Wish of Plenty', max: 5, per: 5, text: 'Open 5 more crates at once' }
+};
+const BASE_PULL = 10;
 const SLOT_PRICE = 25;
 const MAX_SLOTS = 100;
 const MAX_LEVEL = 101;
@@ -37,7 +44,7 @@ function check(condition, message) {
 
 const newState = () => ({
     slots: 10, xp: 0, level: 1, sold: 0, opened: 0, merges: 0, bestCombo: 0, wishes: 0,
-    inspected: false, seenAt: 0, skills: [], bonusPoints: 0, pass: { xp: 0, premium: false, claimed: [] }, owned: [], look: {}, clicks: 0, clickBank: CLICK_BUCKET, clickAt: 0, heist: null, heistAt: 0, heistResult: null, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
+    inspected: false, seenAt: 0, skills: [], bonusPoints: 0, pass: { xp: 0, premium: false, claimed: [] }, owned: [], look: {}, wishLevels: { cost: 0, luck: 0, bulk: 0 }, clicks: 0, clickBank: CLICK_BUCKET, clickAt: 0, heist: null, heistAt: 0, heistResult: null, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
     // Battle
     perks: [], teams: [[], [], [], []], team: 0, sr: 0, wins: 0, losses: 0
 });
@@ -190,14 +197,22 @@ function gainXp(player, amount) {
     player.xp = Math.min(player.xp, needed);
 }
 
-// The luck boost raises Mythic and Unique odds by half, taken out of the worst rarities.
-function crateOdds(crate, lucky) {
-    if (!lucky) return crate.odds;
+const luckBonus = (player) => player.wishLevels.luck * WISH_UPGRADES.luck.per;
+const maxPull = (player) => BASE_PULL + player.wishLevels.bulk * WISH_UPGRADES.bulk.per;
+const pullOptions = (player) => [...new Set([1, 5, BASE_PULL, maxPull(player)])];
+
+// The luck boost raises Mythic and Unique odds by half, and the Wish of Fortune by more. The extra comes
+// out of the worst rarities, and never more than they have.
+function crateOdds(crate, lucky, bonus = 0) {
+    const factor = (lucky ? 1.5 : 1) * (1 + bonus);
+    if (factor === 1) return crate.odds;
     const odds = { ...crate.odds };
-    let extra = (odds.Mythic + odds.Unique) / 2;
-    odds.Mythic *= 1.5;
-    odds.Unique *= 1.5;
-    for (const rarity of ['Trash', 'Common']) {
+    const top = odds.Mythic + odds.Unique;
+    let extra = Math.min(top * (factor - 1), odds.Trash + odds.Common + odds.Uncommon);
+    const scale = 1 + extra / top;
+    odds.Mythic *= scale;
+    odds.Unique *= scale;
+    for (const rarity of ['Trash', 'Common', 'Uncommon']) {
         const taken = Math.min(odds[rarity], extra);
         odds[rarity] -= taken;
         extra -= taken;
@@ -205,10 +220,10 @@ function crateOdds(crate, lucky) {
     return odds;
 }
 
-function roll(crate, lucky, random = Math.random) {
+function roll(crate, lucky, random = Math.random, bonus = 0) {
     let remaining = random();
     let rarity;
-    for (const [name, chance] of Object.entries(crateOdds(crate, lucky))) {
+    for (const [name, chance] of Object.entries(crateOdds(crate, lucky, bonus))) {
         rarity = name;
         remaining -= chance;
         if (remaining < 0) break;
@@ -219,23 +234,24 @@ function roll(crate, lucky, random = Math.random) {
 
 function checkCrate(player, index, count) {
     check(CRATES[index], 'Unknown crate');
-    check([1, 5, 10].includes(count), 'You can open 1, 5 or 10 crates');
+    check(Number.isInteger(count) && count >= 1 && count <= maxPull(player), `You can open 1 to ${maxPull(player)} crates at once`);
     check(itemCount(player) + count <= totalSlots(player), 'Not enough inventory space');
 }
 
 function openCrates(player, index, count, now, random = Math.random) {
     const crate = CRATES[index];
     const lucky = player.boosts.luck > now;
+    const bonus = luckBonus(player);
     return Array.from({ length: count }, () => {
         const { clarity } = player.boosts;
         let pog;
         // The clarity boost shows the next pog of each crate before you buy it.
         if (clarity?.until > now) {
             pog = byKey.get(clarity.next[index]);
-            clarity.next[index] = roll(crate, lucky, random).key;
+            clarity.next[index] = roll(crate, lucky, random, bonus).key;
             if (--clarity.left === 0) delete player.boosts.clarity;
         }
-        pog ??= roll(crate, lucky, random);
+        pog ??= roll(crate, lucky, random, bonus);
         add(player, pog.key);
         player.opened++;
         gainPass(player, PASS_XP.crate);
@@ -247,7 +263,11 @@ function openCrates(player, index, count, now, random = Math.random) {
 // A player's very first Trash Crate is free.
 const hasFreeCrate = (player) => player.opened === 0;
 
-const crateDiscount = (player) => Math.min(0.5, skills.skillStats(player).discount);
+// Skills and the Wish of Thrift both lower crate prices, together by at most 60%.
+const crateDiscount = (player) => Math.min(0.6, skills.skillStats(player).discount + player.wishLevels.cost * WISH_UPGRADES.cost.per);
+
+// What a pull costs in digipogs.
+const crateDigipogs = (player, index, count) => (CRATES[index] ? Math.max(1, Math.round(CRATES[index].price * count * (1 - crateDiscount(player)))) : 0);
 
 // The money price of opening several crates in a row. Each one costs more than the last, and the free first crate costs nothing.
 function crateCost(player, index, count) {
@@ -322,14 +342,16 @@ function startBoost(player, type, now) {
         return;
     }
     const lucky = player.boosts.luck > now;
-    player.boosts.clarity = { until: now + duration, left: 5, next: CRATES.map((crate) => roll(crate, lucky).key) };
+    player.boosts.clarity = { until: now + duration, left: 5, next: CRATES.map((crate) => roll(crate, lucky, Math.random, luckBonus(player)).key) };
 }
 
-function useBoost(player, type, now) {
-    check(['income', 'luck', 'clarity'].includes(type), 'Unknown boost');
+function wishUpgrade(player, type) {
+    const upgrade = WISH_UPGRADES[type];
+    check(upgrade, 'Unknown wish');
+    check(player.wishLevels[type] < upgrade.max, 'That wish is fully upgraded');
     check(player.wishes >= WISH_COST, `You need ${WISH_COST} wishes`);
     player.wishes -= WISH_COST;
-    startBoost(player, type, now);
+    player.wishLevels[type]++;
 }
 
 // Battle pass. XP comes from playing; each tier holds one reward. Free tiers need no premium pass.
@@ -464,7 +486,10 @@ function view(player, now) {
         clicks: player.clicks,
         sellBonus: stats.sell,
         crateDiscount: crateDiscount(player),
-        crateMoney: CRATES.map((crate, index) => Object.fromEntries([1, 5, 10].map((count) => [count, crateCost(player, index, count)]))),
+        crateMoney: CRATES.map((crate, index) => Object.fromEntries(pullOptions(player).map((count) => [count, crateCost(player, index, count)]))),
+        crateDigipogs: CRATES.map((crate, index) => Object.fromEntries(pullOptions(player).map((count) => [count, crateDigipogs(player, index, count)]))),
+        maxPull: maxPull(player),
+        wishLevels: player.wishLevels,
         skills: player.skills,
         points: skills.pointsLeft(player),
         pointsEarned: skills.pointsEarned(player),
@@ -488,6 +513,6 @@ function view(player, now) {
 module.exports = {
     GameError, check, newState, itemCount, quantity, maxXp, sellValue, income, accrue, add,
     crateOdds, roll, checkCrate, openCrates, buyCrates, sell, sellAll, toggleLock, mergeTarget, merge,
-    click, clickValue, crateCost, maybeHeist, settleHeist, HEIST_NEED, buySkill, gainPass, PASS_XP, passTier, claimTier, claimAll, equip, canClaim, respec, totalSlots, makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
+    click, clickValue, crateCost, maybeHeist, settleHeist, HEIST_NEED, buySkill, gainPass, PASS_XP, passTier, claimTier, claimAll, equip, canClaim, respec, totalSlots, makeWish, wishUpgrade, crateDigipogs, WISH_UPGRADES, checkSlots, swap, unlockAchievements, view,
     MERGE_COST, WISH_COST, SLOT_PRICE, MAX_SLOTS
 };

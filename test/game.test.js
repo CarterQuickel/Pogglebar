@@ -50,7 +50,9 @@ test('rolls only drop pogs from the CSV', () => {
 
 test('opening crates fills the inventory and gives XP', () => {
     const p = player();
-    assert.throws(() => game.checkCrate(p, 0, 3), /1, 5 or 10/);
+    assert.throws(() => game.checkCrate(p, 0, 11), /1 to 10/);
+    assert.throws(() => game.checkCrate(p, 0, 0), /1 to 10/);
+    game.checkCrate(p, 0, 3);
     game.checkCrate(p, 0, 10);
     game.openCrates(p, 0, 10, NOW, () => 0);
     assert.equal(game.itemCount(p), 10);
@@ -91,15 +93,39 @@ test('income has combo, level and wish bonuses and only builds while playing', (
     assert.equal(away.money, game.income(away, NOW) * 65);
 });
 
-test('dragon balls become wishes, and seven buy a boost', () => {
+test('dragon balls become wishes, and seven buy a permanent upgrade', () => {
     const p = player({ items: { 'Dragon Ball0': 1 }, wishes: 6 });
-    assert.throws(() => game.useBoost(p, 'luck', NOW), /wishes/);
+    assert.throws(() => game.wishUpgrade(p, 'luck'), /wishes/);
     game.makeWish(p, 'Dragon Ball0');
-    game.useBoost(p, 'clarity', NOW);
+    game.wishUpgrade(p, 'luck');
     assert.equal(p.wishes, 0);
-    const shown = p.boosts.clarity.next[3];
-    assert.equal(game.openCrates(p, 3, 1, NOW)[0].key, shown);
-    assert.equal(p.boosts.clarity.left, 4);
+    assert.equal(p.wishLevels.luck, 1);
+    assert.throws(() => game.wishUpgrade(p, 'nope'), /Unknown/);
+    p.wishes = 100;
+    for (let i = 1; i < 5; i++) game.wishUpgrade(p, 'luck');
+    assert.throws(() => game.wishUpgrade(p, 'luck'), /fully upgraded/);
+});
+
+test('wishes lower crate prices, raise high drop rates and allow bigger pulls', () => {
+    const base = player({ opened: 1 });
+    const wished = player({ opened: 1, slots: 100, wishLevels: { cost: 5, luck: 5, bulk: 2 } });
+    // Digipogs and money are both 25% cheaper at the top level.
+    assert.equal(game.crateDigipogs(base, 1, 1), 100);
+    assert.equal(game.crateDigipogs(wished, 1, 1), 75);
+    assert.equal(game.crateCost(wished, 1, 1), Math.round(5050 * 0.75));
+    // Bigger pulls: 10 + 5 per level.
+    assert.throws(() => game.checkCrate(base, 0, 11), /1 to 10/);
+    game.checkCrate(wished, 0, 20);
+    assert.throws(() => game.checkCrate(wished, 0, 21), /1 to 20/);
+    assert.equal(game.view(wished, NOW).maxPull, 20);
+    assert.equal(game.view(wished, NOW).crateDigipogs[1][20], 1500);
+    // Odds still add up, and Mythic and Unique rise in every crate.
+    for (const crate of CRATES) {
+        const odds = game.crateOdds(crate, false, 0.75);
+        assert.ok(Math.abs(Object.values(odds).reduce((a, b) => a + b) - 1) < 1e-9);
+        assert.ok(odds.Mythic > crate.odds.Mythic && odds.Unique > crate.odds.Unique);
+        assert.ok(Object.values(odds).every((n) => n >= 0));
+    }
 });
 
 test('trades swap one pog each way', () => {

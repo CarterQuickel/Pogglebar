@@ -13,6 +13,7 @@ module.exports = [
             'The profile button now opens a settings window with your picture, customization and log out',
             'Money prices of crates rise with every crate you open; digipog prices stay the same',
             'The page now fits the window without scrollbars',
+            'Wishes are now permanent upgrades (7 wishes each, 5 levels): cheaper crates in digipogs and money, better Mythic and Unique drop rates, and bigger pulls',
             'Navigation is now made of icons',
             'Random thief events: Mr. Smith sometimes shows up on the Play page. Mash the big button to stop him or he steals up to 3 unlocked pogs',
             'Patch notes are back'

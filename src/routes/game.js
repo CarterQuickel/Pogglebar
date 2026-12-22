@@ -44,7 +44,7 @@ async function purchase(req, { price, reason, validate, apply }) {
 router.get('/api/pogs', (req, res) => res.json({
     pogs: all.map((pog) => ({ ...pog, sell: game.sellValue(pog), mergesInto: game.mergeTarget(pog.key) })),
     crates: CRATES,
-    rules: { mergeCost: game.MERGE_COST, wishCost: game.WISH_COST, slotPrice: game.SLOT_PRICE, maxSlots: game.MAX_SLOTS }
+    rules: { mergeCost: game.MERGE_COST, wishCost: game.WISH_COST, wishUpgrades: game.WISH_UPGRADES, slotPrice: game.SLOT_PRICE, maxSlots: game.MAX_SLOTS }
 }));
 
 router.get('/api/skills', (req, res) => res.json({
@@ -66,7 +66,7 @@ router.post('/api/crates/:index', async (req, res) => {
         return res.json(play(req, (player, now) => ({ pogs: game.buyCrates(player, index, count, now).map((pog) => pog.key) })));
     }
     res.json(await purchase(req, {
-        price: CRATES[index]?.price * count,
+        price: game.crateDigipogs(db.get(req.session.playerId), index, count),
         reason: `${CRATES[index]?.name} x${count}`,
         validate: (player) => game.checkCrate(player, index, count),
         apply: (player, now) => ({ pogs: game.openCrates(player, index, count, now).map((pog) => pog.key) })
@@ -98,7 +98,7 @@ const actions = {
     lock: (player, { key }) => game.toggleLock(player, key),
     merge: (player, { key }) => game.merge(player, key),
     wish: (player, { key }) => game.makeWish(player, key),
-    boost: (player, { type }, now) => game.useBoost(player, type, now),
+    'wish/upgrade': (player, { type }) => game.wishUpgrade(player, type),
     'pass/claim': (player, { tier }, now) => game.claimTier(player, Number(tier), now),
     'pass/claim-all': (player, body, now) => ({ claimed: game.claimAll(player, now) }),
     'pass/equip': (player, { slot, id }) => game.equip(player, slot, id),

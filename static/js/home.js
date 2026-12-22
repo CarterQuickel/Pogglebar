@@ -1,8 +1,3 @@
-const BOOSTS = [
-    ['income', 'Wish of Wealth', '+30% income for 5 minutes'],
-    ['luck', 'Wish of Fortune', 'Better drop rates for 5 minutes'],
-    ['clarity', 'Wish of Clarity', 'See the rarity of your next 5 crates']
-];
 
 let catalog;
 let byKey;
@@ -53,7 +48,7 @@ function crateCard(crate, index) {
         index === 0 && state.freeCrate
             ? el('button', { class: 'primary open', onclick: action(() => payWithMoney(index, 1)) }, '🎁 Open your FREE crate!')
             : [
-                el('button', { class: 'primary open', onclick: () => buyCrates(index) }, `⚡ OPEN ×${quantity} · ${fmt(crate.price * quantity)} digipogs`),
+                el('button', { class: 'primary open', onclick: () => buyCrates(index) }, `⚡ OPEN ×${quantity} · ${fmt(state.crateDigipogs[index][quantity])} digipogs`),
                 el('button', { onclick: action(() => payWithMoney(index, quantity)) }, `Open ×${quantity} · $${fmt(state.crateMoney[index][quantity])}`)
             ]);
 }
@@ -112,6 +107,14 @@ function render() {
     $('wishCount').textContent = `${state.wishes} / ${catalog.rules.wishCost}`;
     $('space').textContent = `${state.used}/${state.slots}`;
     $('found').textContent = `${state.discovered.length}/${catalog.pogs.length}`;
+    // The Wish of Plenty adds a button for the biggest pull.
+    $('maxPull').hidden = state.maxPull <= 10;
+    $('maxPull').dataset.count = state.maxPull;
+    $('maxPull').textContent = `×${state.maxPull}`;
+    if (!state.crateMoney[0][quantity]) {
+        quantity = 1;
+        for (const button of $('quantity').children) button.setAttribute('aria-pressed', String(button.dataset.count === '1'));
+    }
     const listing = tab === 'inventory' || tab === 'collection';
     $('toolbar').hidden = !listing;
     $('grid').hidden = !listing;
@@ -126,7 +129,7 @@ function render() {
     if (tab === 'skills') showSkills().catch(showError);
 
     // Only rebuild the lists when something in them changed, to keep the page smooth.
-    const next = JSON.stringify([tab, quantity, $('search').value, $('sort').value, state.items, state.locked, state.discovered, state.boosts.clarity, state.crateMoney, state.freeCrate]);
+    const next = JSON.stringify([tab, quantity, $('search').value, $('sort').value, state.items, state.locked, state.discovered, state.boosts.clarity, state.crateMoney, state.crateDigipogs, state.freeCrate]);
     if (next === drawn) return;
     drawn = next;
     $('crates').replaceChildren(...catalog.crates.map(crateCard));
@@ -151,7 +154,7 @@ function payForm(title, fields, total, buy) {
 function buyCrates(index, count = quantity) {
     const crate = catalog.crates[index];
     if (state.used + count > state.slots) return toast('Not enough inventory space', 'error');
-    payForm(`${crate.name} ×${count}`, null, () => crate.price * count, async (pin) => {
+    payForm(`${crate.name} ×${count}`, null, () => state.crateDigipogs[index][count], async (pin) => {
         const { pogs } = await send(`/api/crates/${index}`, { count, pin });
         await reveal(pogs.map((key) => byKey.get(key)), () => buyCrates(index, count));
     });
@@ -255,15 +258,21 @@ function showPog(pog, manage = true) {
         el('div', { class: 'actions' }, cancelButton('Close')));
 }
 
+// Wishes are permanent upgrades: each costs wishCost wishes and raises one level.
 function showWishes() {
-    const { wishCost } = catalog.rules;
+    const { wishCost, wishUpgrades } = catalog.rules;
+    const unit = { cost: (n) => `-${Math.round(n * 100)}%`, luck: (n) => `+${Math.round(n * 100)}%`, bulk: (n) => `${10 + n} per pull` };
     openDialog(false,
         el('h2', {}, 'Make a wish'),
-        el('p', { class: 'muted' }, `You have ${state.wishes} of ${wishCost} wishes. Turn Dragon Balls into wishes to get more.`),
-        BOOSTS.map(([type, name, description]) => {
-            const button = el('button', { onclick: action(async () => { await send('/api/boost', { type }); closeDialog(); }) },
-                el('strong', {}, name), el('br'), description);
-            button.disabled = state.wishes < wishCost;
+        el('p', { class: 'muted' }, `You have ${state.wishes} wishes. Each upgrade costs ${wishCost} and lasts forever. Turn Dragon Balls into wishes to get more.`),
+        Object.entries(wishUpgrades).map(([type, upgrade]) => {
+            const level = state.wishLevels[type];
+            const now = type === 'bulk' ? unit.bulk(level * upgrade.per) : unit[type](level * upgrade.per);
+            const button = el('button', { onclick: action(async () => { await send('/api/wish/upgrade', { type }); showWishes(); }) },
+                el('strong', {}, `${upgrade.name} · level ${level}/${upgrade.max}`), el('br'),
+                upgrade.text, el('br'),
+                el('small', { class: 'muted' }, level >= upgrade.max ? `Maxed out (${now})` : `Now ${now}`));
+            button.disabled = state.wishes < wishCost || level >= upgrade.max;
             return button;
         }),
         el('div', { class: 'actions' }, cancelButton('Close')));
