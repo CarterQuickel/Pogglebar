@@ -95,21 +95,12 @@ const statBars = (pog) => el('dl', { class: 'bars' }, [['HP', pog.hp, 6600], ['A
 
 const battleInfo = (pog) => el('p', { class: 'muted center' }, `${pog.role} (${pog.group}) · ${pog.element} · ${pog.notches} perk notches`);
 
-// Shrink profile pictures before uploading so pages stay fast.
-document.getElementById('avatarInput')?.addEventListener('change', async (event) => {
-    try {
-        const image = await createImageBitmap(event.target.files[0]);
-        const canvas = el('canvas', { width: 96, height: 96 });
-        const side = Math.min(image.width, image.height);
-        canvas.getContext('2d').drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 96, 96);
-        await api('/api/avatar', { image: canvas.toDataURL('image/webp', 0.85) });
-        location.reload();
-    } catch (err) {
-        showError(err);
-    }
-});
-
-document.addEventListener('click', (event) => {
-    const menu = document.querySelector('.menu[open]');
-    if (menu && !menu.contains(event.target)) menu.open = false;
-});
+// Shrink a profile picture before uploading so pages stay fast.
+async function uploadAvatar(file) {
+    if (!file) return;
+    const image = await createImageBitmap(file);
+    const canvas = el('canvas', { width: 96, height: 96 });
+    const side = Math.min(image.width, image.height);
+    canvas.getContext('2d').drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 96, 96);
+    await api('/api/avatar', { image: canvas.toDataURL('image/webp', 0.85) });
+}

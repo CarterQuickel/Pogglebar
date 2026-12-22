@@ -1,0 +1,19 @@
+<%- include('partials/head', { title: 'Patch Notes', page: 'patches' }) %>
+
+<h1>Patch Notes</h1>
+<div class="patches">
+    <% patches.forEach((patch, i) => { %>
+        <article class="card patch">
+            <header>
+                <span class="chip"><%= patch.week %></span>
+                <h2>V <%= patch.version %><%= patch.title ? ' · ' + patch.title : '' %></h2>
+                <% if (i === 0) { %><span class="chip latest">Latest</span><% } %>
+            </header>
+            <ul>
+                <% patch.notes.forEach((note) => { %><li><%= note %></li><% }) %>
+            </ul>
+        </article>
+    <% }) %>
+</div>
+
+<%- include('partials/foot') %>

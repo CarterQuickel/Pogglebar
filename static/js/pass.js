@@ -207,6 +207,7 @@ function buyPremium() {
 }
 
 $('goPremium').addEventListener('click', buyPremium);
+document.addEventListener('pogglebar:changed', () => api('/api/state').then(apply).catch(() => {}));
 $('claimAll').addEventListener('click', action(async () => {
     const { claimed } = await send('/api/pass/claim-all');
     toast(`Claimed ${claimed} reward${claimed === 1 ? '' : 's'}`, 'gold');
@@ -224,6 +225,12 @@ $('track').addEventListener('wheel', (event) => {
 (async () => {
     try {
         pass = await api('/api/pass');
+        // /pass?tier=12 opens on that tier, which is where the settings window sends you for a locked reward.
+        const linked = Number(new URLSearchParams(location.search).get('tier'));
+        if (linked >= 1 && linked <= pass.tiers.length) {
+            selected = linked;
+            picked = true;
+        }
         apply(await api('/api/state'));
         scrollToTier(selected);
         setInterval(() => api('/api/state').then(apply).catch(() => {}), 10000);

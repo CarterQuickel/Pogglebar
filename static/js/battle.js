@@ -68,12 +68,44 @@ function fits(pog, names) {
     return { ok: notches.used <= notches.max && slots.used <= slots.max, notches, slots };
 }
 
+// Perks are drawn as tarot cards: the roman numeral is the notch cost, the symbol is the perk's type.
+const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+const PERK_SYMBOLS = { attack: '⚔', defense: '✠', element: '☄', support: '✚', utility: '☉' };
+
 function perkCard(perk, props = {}, tag = 'div') {
-    return el(tag, { class: 'perk', ...props },
+    return el(tag, { class: 'perk', 'data-type': perk.type, ...props },
+        el('span', { class: 'perk-num' }, ROMAN[perk.notches] ?? String(perk.notches)),
+        el('span', { class: 'perk-art', 'aria-hidden': 'true' }, PERK_SYMBOLS[perk.type] ?? '✦'),
         el('strong', {}, perk.name),
-        el('span', { class: 'notches', title: `${perk.notches} notches` }, notchMarks(perk.notches)),
-        el('small', {}, perk.description));
+        el('small', { class: 'perk-type' }, perk.type),
+        el('small', { class: 'perk-text' }, perk.description),
+        el('span', { class: 'notches', title: `${perk.notches} notches` }, notchMarks(perk.notches)));
 }
+
+// Lays the cards out like a hand: they overlap just enough to fit the row, and never closer than MIN_STEP.
+const MIN_STEP = 64;
+function fan(row) {
+    const cards = row?.querySelectorAll(':scope > .perk');
+    if (!cards?.length) return;
+    const style = getComputedStyle(row);
+    const room = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const width = cards[0].offsetWidth;
+    const step = cards.length > 1 ? Math.min(width + 12, Math.max(MIN_STEP, (room - width) / (cards.length - 1))) : width;
+    row.style.setProperty('--overlap', `${step - width}px`);
+}
+const fanAll = () => document.querySelectorAll('.perks').forEach(fan);
+window.addEventListener('resize', fanAll);
+// The lobby row is hidden while a battle is on, so it needs measuring again whenever it is shown or resized.
+new ResizeObserver(() => fan($('perks'))).observe($('perks'));
+// The wheel moves along a row that is wider than the screen.
+document.addEventListener('wheel', (event) => {
+    const row = event.target.closest?.('.perks');
+    if (!row || row.scrollWidth <= row.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    const next = row.scrollLeft + event.deltaY;
+    if (next < 0 || next > row.scrollWidth - row.clientWidth) return;
+    event.preventDefault();
+    row.scrollLeft = next;
+}, { passive: false });
 
 function slotCard(slot, index) {
     if (!slot) {
@@ -149,6 +181,7 @@ function editSlot(index) {
             el('button', { onclick: action(async () => { await save(team.toSpliced(index, 1)); closeDialog(); }) }, 'Remove'),
             el('button', { onclick: () => pickPog(index) }, 'Change pog'),
             el('button', { class: 'primary', onclick: closeDialog }, 'Done')));
+    fanAll();
 }
 
 function drawLobby() {
@@ -164,6 +197,7 @@ function drawLobby() {
     $('claim').textContent = `Claim ${setup.claimable} ${setup.claimable === 1 ? 'perk' : 'perks'}`;
     const owned = setup.perks.map((name) => perkByName.get(name));
     $('perks').replaceChildren(...(owned.length ? owned.map((perk) => perkCard(perk)) : [el('p', { class: 'empty' }, 'No perks yet.')]));
+    fan($('perks'));
 }
 
 /* ---------- Arena ---------- */

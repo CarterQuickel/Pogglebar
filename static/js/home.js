@@ -53,7 +53,7 @@ function crateCard(crate, index) {
             ? el('button', { class: 'primary open', onclick: action(() => payWithMoney(index, 1)) }, '🎁 Open your FREE crate!')
             : [
                 el('button', { class: 'primary open', onclick: () => buyCrates(index) }, `⚡ OPEN ×${quantity} · ${fmt(crate.price * quantity)} digipogs`),
-                el('button', { onclick: action(() => payWithMoney(index, quantity)) }, `Open ×${quantity} · $${fmt(Math.round(crate.money * quantity * (1 - state.crateDiscount)))}`)
+                el('button', { onclick: action(() => payWithMoney(index, quantity)) }, `Open ×${quantity} · $${fmt(state.crateMoney[index][quantity])}`)
             ]);
 }
 
@@ -118,7 +118,7 @@ function render() {
     if (tab === 'skills') showSkills().catch(showError);
 
     // Only rebuild the lists when something in them changed, to keep the page smooth.
-    const next = JSON.stringify([tab, quantity, $('search').value, $('sort').value, state.items, state.locked, state.discovered, state.boosts.clarity, state.crateDiscount, state.freeCrate]);
+    const next = JSON.stringify([tab, quantity, $('search').value, $('sort').value, state.items, state.locked, state.discovered, state.boosts.clarity, state.crateMoney, state.freeCrate]);
     if (next === drawn) return;
     drawn = next;
     $('crates').replaceChildren(...catalog.crates.map(crateCard));
@@ -302,6 +302,7 @@ $('sort').addEventListener('change', () => {
     render();
 });
 $('wishes').addEventListener('click', showWishes);
+document.addEventListener('pogglebar:changed', () => sync());
 $('pointsCard').addEventListener('click', () => choose('tabs', { target: document.querySelector('[data-tab=skills]') }, (data) => { tab = data.tab; }));
 $('buySlots').addEventListener('click', buySlots);
 $('sellAll').addEventListener('click', () => sellListed().catch(showError));

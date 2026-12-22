@@ -28,9 +28,13 @@ test('crates can be bought with in-game money, and the first Trash Crate is free
     game.buyCrates(p, 0, 1, NOW, () => 0);
     assert.equal(p.money, 0);
     assert.throws(() => game.buyCrates(p, 0, 1, NOW), /Not enough money/);
+    // Money prices rise by 1% of the base price with every crate opened.
+    assert.equal(game.crateCost(p, 0, 1), 1010);
     p.money = 6000;
     game.buyCrates(p, 0, 1, NOW, () => 0);
-    assert.equal(p.money, 5000);
+    assert.equal(p.money, 6000 - 1010);
+    assert.equal(game.crateCost(p, 1, 1), 5000 * 1.02);
+    p.money = 5100;
     game.buyCrates(p, 1, 1, NOW, () => 0);
     assert.equal(p.money, 0);
     assert.equal(game.itemCount(p), 3);
@@ -223,4 +227,15 @@ test('cosmetics must be owned to wear, and can be taken off', () => {
     game.equip(p, 'theme', null);
     assert.equal(p.theme, 'default');
     assert.deepEqual(require('../src/cosmetics').publicLook({ font: 'serif', title: 'baron', banner: 'bogus' }), { font: 'serif', title: 'baron', titleText: 'Pog Baron' });
+});
+
+test('opening more crates raises the money price but never the digipog price', () => {
+    const fresh = player({ opened: 1 });
+    const veteran = player({ opened: 101 });
+    assert.equal(game.crateCost(fresh, 1, 1), 5050);
+    assert.equal(game.crateCost(veteran, 1, 1), 10050);
+    // A batch is priced crate by crate: 5 crates from #101 cost the base price times 2.01 + 2.02 + ... + 2.05.
+    assert.equal(game.crateCost(veteran, 0, 5), Math.round(1000 * (2.01 + 2.02 + 2.03 + 2.04 + 2.05)));
+    assert.equal(game.view(veteran, NOW).crateMoney[1][1], 10050);
+    assert.deepEqual(CRATES.map((c) => c.price), [20, 100, 200, 1400]);
 });

@@ -299,3 +299,23 @@ test('the battle pass: free tiers, premium purchase through Formbar, and equippi
     const trades = (await fan('/api/trades')).json;
     assert.ok(Array.isArray(trades.trades));
 });
+
+test('the profile button opens settings instead of a menu', async () => {
+    const fan = await client(7);
+    const page = (await fan('/')).text;
+    assert.match(page, /id="profileButton"/);
+    assert.match(page, /id="settings"/);
+    assert.doesNotMatch(page, /avatarInput|class="menu"/);
+    assert.match((await fan('/static/js/settings.js')).text, /Customization/);
+});
+
+test('navigation is icons and the patch notes page lists every update', async () => {
+    const fan = await client(7);
+    const home = (await fan('/')).text;
+    assert.match(home, /aria-label="Patch Notes"/);
+    assert.match(home, /<svg/);
+    const notes = (await fan('/patches')).text;
+    assert.match(notes, /Rebuild Update/);
+    assert.match(notes, /Launch Update/);
+    assert.match(notes, /Pogipedia Update/);
+});

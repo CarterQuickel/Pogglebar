@@ -6,23 +6,32 @@
     <title><%= title %> · Pogglebar</title>
     <link rel="icon" href="/static/img/favicon.png">
     <link rel="stylesheet" href="/static/css/app.css">
+    <script>if (localStorage.getItem('reduceMotion') === '1') document.documentElement.dataset.motion = 'reduced';</script>
     <script src="/static/js/common.js" defer></script>
+    <script src="/static/js/settings.js" defer></script>
 </head>
 <body>
     <header class="nav">
         <a class="brand" href="/"><img src="/static/img/favicon.png" alt=""><span>Pogglebar</span></a>
         <nav>
-            <% for (const [id, href, label] of [['home', '/', 'Play'], ['pass', '/pass', 'Battle Pass'], ['battle', '/battle', 'Battle'], ['trade', '/trade', 'Trade'], ['achievements', '/achievements', 'Achievements'], ['leaderboard', '/leaderboard', 'Leaderboard']]) { %>
-                <a href="<%= href %>" <%- page === id ? 'aria-current="page"' : '' %>><%= label %></a>
+            <%
+                // Icons are drawn on a 24 x 24 grid. The label is read aloud and shown as a tooltip.
+                const links = [
+                    ['home', '/', 'Play', 'M8 5v14l11-7z'],
+                    ['pass', '/pass', 'Battle Pass', 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'],
+                    ['battle', '/battle', 'Battle', 'M4 4l16 16M20 4L4 20M4 4h4M4 4v4M20 4h-4M20 4v4'],
+                    ['trade', '/trade', 'Trade', 'M4 8h15m0 0l-4-4m4 4l-4 4M20 16H5m0 0l4-4m-4 4l4 4'],
+                    ['achievements', '/achievements', 'Achievements', 'M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 20h8'],
+                    ['leaderboard', '/leaderboard', 'Leaderboard', 'M3 20h18M5 20v-7h4v7M10 20V5h4v15M15 20v-10h4v10'],
+                    ['patches', '/patches', 'Patch Notes', 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6']
+                ];
+            %>
+            <% for (const [id, href, label, icon] of links) { %>
+                <a href="<%= href %>" title="<%= label %>" aria-label="<%= label %>" <%- page === id ? 'aria-current="page"' : '' %>>
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="<%= icon %>"/></svg>
+                </a>
             <% } %>
         </nav>
-        <details class="menu">
-            <summary><%- plate(me, { compact: true }) %></summary>
-            <div class="menu-items">
-                <label>Change picture<input type="file" id="avatarInput" accept="image/*" hidden></label>
-                <a href="https://github.com/CarterQuickel/Pogglebar/issues" target="_blank" rel="noopener">Report an issue</a>
-                <form method="post" action="/logout"><button>Log out</button></form>
-            </div>
-        </details>
+        <button class="profile-btn" id="profileButton" type="button" aria-haspopup="dialog" aria-label="Open settings"><%- plate(me, { compact: true }) %></button>
     </header>
     <main>

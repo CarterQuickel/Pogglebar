@@ -38,6 +38,7 @@ app.get('/', (req, res) => res.render('home'));
 app.get('/trade', (req, res) => res.render('trade'));
 app.get('/pass', (req, res) => res.render('pass'));
 app.get('/battle', (req, res) => res.render('battle'));
+app.get('/patches', (req, res) => res.render('patches', { patches: require('./src/patch-notes') }));
 app.get('/leaderboard', (req, res) => res.render('leaderboard', { players: db.top() }));
 
 app.get('/achievements', (req, res) => {

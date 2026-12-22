@@ -10,6 +10,8 @@ const SLOT_PRICE = 25;
 const MAX_SLOTS = 100;
 const MAX_LEVEL = 101;
 const BOOST_MS = 5 * 60 * 1000;
+// Every crate you open makes the next one cost this much more of its base price, in money only. Digipog prices never change.
+const CRATE_PRICE_GROWTH = 0.01;
 // Clicks are rate limited on the server: a bucket that refills at CLICKS_PER_SECOND.
 const CLICKS_PER_SECOND = 12;
 const CLICK_BUCKET = 30;
@@ -203,10 +205,18 @@ const hasFreeCrate = (player) => player.opened === 0;
 
 const crateDiscount = (player) => Math.min(0.5, skills.skillStats(player).discount);
 
+// The money price of opening several crates in a row. Each one costs more than the last, and the free first crate costs nothing.
+function crateCost(player, index, count) {
+    let total = 0;
+    for (let i = index === 0 && hasFreeCrate(player) ? 1 : 0; i < count; i++) {
+        total += CRATES[index].money * (1 + (player.opened + i) * CRATE_PRICE_GROWTH);
+    }
+    return Math.round(total * (1 - crateDiscount(player)));
+}
+
 function buyCrates(player, index, count, now, random = Math.random) {
     checkCrate(player, index, count);
-    const paid = index === 0 && hasFreeCrate(player) ? count - 1 : count;
-    const cost = Math.round(CRATES[index].money * paid * (1 - crateDiscount(player)));
+    const cost = crateCost(player, index, count);
     check(player.money >= cost, 'Not enough money');
     player.money -= cost;
     return openCrates(player, index, count, now, random);
@@ -408,6 +418,7 @@ function view(player, now) {
         clicks: player.clicks,
         sellBonus: stats.sell,
         crateDiscount: crateDiscount(player),
+        crateMoney: CRATES.map((crate, index) => Object.fromEntries([1, 5, 10].map((count) => [count, crateCost(player, index, count)]))),
         skills: player.skills,
         points: skills.pointsLeft(player),
         pointsEarned: skills.pointsEarned(player),
@@ -431,6 +442,6 @@ function view(player, now) {
 module.exports = {
     GameError, check, newState, itemCount, quantity, maxXp, sellValue, income, accrue, add,
     crateOdds, roll, checkCrate, openCrates, buyCrates, sell, sellAll, toggleLock, mergeTarget, merge,
-    click, clickValue, buySkill, gainPass, PASS_XP, passTier, claimTier, claimAll, equip, canClaim, respec, totalSlots, makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
+    click, clickValue, crateCost, buySkill, gainPass, PASS_XP, passTier, claimTier, claimAll, equip, canClaim, respec, totalSlots, makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
     MERGE_COST, WISH_COST, SLOT_PRICE, MAX_SLOTS
 };
