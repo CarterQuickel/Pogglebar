@@ -14,6 +14,7 @@ module.exports = [
             'Money prices of crates rise with every crate you open; digipog prices stay the same',
             'The page now fits the window without scrollbars',
             'Navigation is now made of icons',
+            'Random thief events: Mr. Smith sometimes shows up on the Play page. Mash the big button to stop him or he steals up to 3 unlocked pogs',
             'Patch notes are back'
         ]
     },

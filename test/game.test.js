@@ -239,3 +239,36 @@ test('opening more crates raises the money price but never the digipog price', (
     assert.equal(game.view(veteran, NOW).crateMoney[1][1], 10050);
     assert.deepEqual(CRATES.map((c) => c.price), [20, 100, 200, 1400]);
 });
+
+test('a thief steals unlocked pogs unless the button is mashed in time', () => {
+    const start = (extra) => {
+        const p = player({ clickAt: NOW, items: { CP0: 2, CP1: 1, CP2: 1, CP3: 1 }, locked: ['CP3'], ...extra });
+        assert.equal(game.maybeHeist(p, NOW, 1, () => 0), true);
+        return p;
+    };
+    // He only comes for players with something to steal, and not again straight away.
+    assert.equal(game.maybeHeist(player({ items: { CP0: 1 }, locked: ['CP0'] }), NOW, 1, () => 0), false);
+    const p = start();
+    assert.equal(game.maybeHeist(p, NOW + 1, 1, () => 0), false);
+    // Mashing in time wins.
+    game.click(p, 30, NOW + 1000, () => 0.99);
+    assert.ok(p.heist.hits === 30);
+    game.click(p, 12, NOW + 2000, () => 0.99);
+    assert.equal(p.heist, null);
+    assert.equal(p.heistResult.won, true);
+    assert.equal(game.itemCount(p), 5);
+    // Running out of time loses up to three unlocked pogs, never a locked one.
+    const loser = start();
+    game.settleHeist(loser, NOW + 1000, () => 0);
+    assert.ok(loser.heist, 'still within the time limit');
+    game.settleHeist(loser, NOW + 20000, () => 0);
+    assert.equal(loser.heist, null);
+    assert.equal(loser.heistResult.won, false);
+    assert.equal(loser.heistResult.stolen.length, 3);
+    assert.equal(game.itemCount(loser), 2);
+    assert.equal(loser.items.CP3, 1);
+    // Late clicks don't count.
+    const late = start();
+    game.click(late, 30, NOW + 9000, () => 0.99);
+    assert.equal(late.heist.hits, 0);
+});

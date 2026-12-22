@@ -22,7 +22,8 @@ function apply(response) {
 }
 
 const send = (url, body = {}) => api(url, body).then(apply);
-const sync = () => api('/api/state').then(apply).catch(() => {});
+// ?home=1 tells the server the Play page is open, which is the only place a thief can appear.
+const sync = () => api('/api/state?home=1').then(apply).catch(() => {});
 
 /* ---------- Drawing ---------- */
 
@@ -95,6 +96,12 @@ function renderGrid() {
 }
 
 function render() {
+    // A thief is on the way: get back to the button.
+    if (state.heist && tab !== 'orbit') {
+        tab = 'orbit';
+        for (const button of $('tabs').children) button.setAttribute('aria-pressed', String(button.dataset.tab === 'orbit'));
+        if (dialog.open) closeDialog();
+    }
     renderStats();
     renderBoosts();
     $('income').textContent = `$${fmt(state.income)}/s`;
@@ -115,6 +122,7 @@ function render() {
     $('pointCount').textContent = state.points;
     $('pointsCard').classList.toggle('glow', state.points > 0);
     if (tab === 'orbit') renderOrbit();
+    renderHeistResult();
     if (tab === 'skills') showSkills().catch(showError);
 
     // Only rebuild the lists when something in them changed, to keep the page smooth.
@@ -311,7 +319,7 @@ $('sellAll').addEventListener('click', () => sellListed().catch(showError));
     try {
         catalog = await api('/api/pogs');
         byKey = new Map(catalog.pogs.map((pog) => [pog.key, pog]));
-        apply(await api('/api/state'));
+        apply(await api('/api/state?home=1'));
         setInterval(() => { renderStats(); renderBoosts(); }, 1000);
         setInterval(sync, 10000);
     } catch (err) {

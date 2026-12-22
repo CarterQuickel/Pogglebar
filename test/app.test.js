@@ -86,7 +86,7 @@ before(async () => {
         env: {
             ...process.env,
             PORT: String(port), THIS_URL: `${base}/login`, FORMBAR_API_URL: formbarUrl, FORMBAR_CLIENT_URL: formbarUrl,
-            DB_FILE: path.join(dir, 'new.sqlite'), LEGACY_DB_FILE: path.join(dir, 'old.sqlite'), ADMIN_IDS: ''
+            HEIST_CHANCE: '0', DB_FILE: path.join(dir, 'new.sqlite'), LEGACY_DB_FILE: path.join(dir, 'old.sqlite'), ADMIN_IDS: ''
         },
         stdio: ['ignore', 'pipe', 'inherit']
     });

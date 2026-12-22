@@ -10,6 +10,12 @@ const SLOT_PRICE = 25;
 const MAX_SLOTS = 100;
 const MAX_LEVEL = 101;
 const BOOST_MS = 5 * 60 * 1000;
+// The thief: mash the centre button HEIST_NEED times within HEIST_MS or he takes a few unlocked pogs.
+const HEIST_MS = 8000;
+const HEIST_GRACE_MS = 800;
+const HEIST_NEED = 40;
+const HEIST_COOLDOWN_MS = 4 * 60 * 1000;
+const HEIST_MAX_STEAL = 3;
 // Every crate you open makes the next one cost this much more of its base price, in money only. Digipog prices never change.
 const CRATE_PRICE_GROWTH = 0.01;
 // Clicks are rate limited on the server: a bucket that refills at CLICKS_PER_SECOND.
@@ -31,7 +37,7 @@ function check(condition, message) {
 
 const newState = () => ({
     slots: 10, xp: 0, level: 1, sold: 0, opened: 0, merges: 0, bestCombo: 0, wishes: 0,
-    inspected: false, seenAt: 0, skills: [], bonusPoints: 0, pass: { xp: 0, premium: false, claimed: [] }, owned: [], look: {}, clicks: 0, clickBank: CLICK_BUCKET, clickAt: 0, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
+    inspected: false, seenAt: 0, skills: [], bonusPoints: 0, pass: { xp: 0, premium: false, claimed: [] }, owned: [], look: {}, clicks: 0, clickBank: CLICK_BUCKET, clickAt: 0, heist: null, heistAt: 0, heistResult: null, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
     // Battle
     perks: [], teams: [[], [], [], []], team: 0, sr: 0, wins: 0, losses: 0
 });
@@ -98,8 +104,46 @@ function click(player, count, now, random = Math.random) {
     }
     player.money += earned;
     player.clicks += taken;
+    const thief = player.heist;
+    if (thief && now <= thief.until + HEIST_GRACE_MS) {
+        thief.hits += taken;
+        if (thief.hits >= thief.need) {
+            const bonus = value * 60;
+            player.money += bonus;
+            player.heist = null;
+            player.heistResult = { won: true, stolen: [], bonus };
+        }
+    }
     gainPass(player, taken * PASS_XP.click);
     return { clicks: taken, earned, crits };
+}
+
+// One entry per pog the thief could take. Locked pogs are safe.
+function stealable(player) {
+    return owned(player).filter(([pog]) => !player.locked.includes(pog.key)).flatMap(([pog, n]) => Array(n).fill(pog.key));
+}
+
+// Maybe sends the thief. Only called while the Play page is open, so you always get to fight back.
+function maybeHeist(player, now, chance, random = Math.random) {
+    if (player.heist || player.heistResult || now - player.heistAt < HEIST_COOLDOWN_MS) return false;
+    if (!stealable(player).length || random() >= chance) return false;
+    player.heist = { until: now + HEIST_MS, need: HEIST_NEED, hits: 0 };
+    player.heistAt = now;
+    return true;
+}
+
+// If time ran out, he takes up to HEIST_MAX_STEAL pogs.
+function settleHeist(player, now, random = Math.random) {
+    if (!player.heist || now <= player.heist.until + HEIST_GRACE_MS) return;
+    const pool = stealable(player);
+    const stolen = [];
+    while (pool.length && stolen.length < HEIST_MAX_STEAL) {
+        const key = pool.splice(Math.floor(random() * pool.length), 1)[0];
+        add(player, key, -1);
+        stolen.push(key);
+    }
+    player.heist = null;
+    player.heistResult = { won: false, stolen, bonus: 0 };
 }
 
 function buySkill(player, id) {
@@ -415,6 +459,8 @@ function view(player, now) {
         },
         freeCrate: hasFreeCrate(player),
         click: clickValue(player, now),
+        heist: player.heist ? { msLeft: Math.max(0, player.heist.until - now), need: player.heist.need, hits: player.heist.hits } : null,
+        heistResult: player.heistResult,
         clicks: player.clicks,
         sellBonus: stats.sell,
         crateDiscount: crateDiscount(player),
@@ -442,6 +488,6 @@ function view(player, now) {
 module.exports = {
     GameError, check, newState, itemCount, quantity, maxXp, sellValue, income, accrue, add,
     crateOdds, roll, checkCrate, openCrates, buyCrates, sell, sellAll, toggleLock, mergeTarget, merge,
-    click, clickValue, crateCost, buySkill, gainPass, PASS_XP, passTier, claimTier, claimAll, equip, canClaim, respec, totalSlots, makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
+    click, clickValue, crateCost, maybeHeist, settleHeist, HEIST_NEED, buySkill, gainPass, PASS_XP, passTier, claimTier, claimAll, equip, canClaim, respec, totalSlots, makeWish, useBoost, checkSlots, swap, unlockAchievements, view,
     MERGE_COST, WISH_COST, SLOT_PRICE, MAX_SLOTS
 };

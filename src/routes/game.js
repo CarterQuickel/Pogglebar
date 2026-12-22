@@ -5,16 +5,18 @@ const game = require('../game');
 const skills = require('../skills');
 const cosmetics = require('../cosmetics');
 const { all, CRATES } = require('../pogs');
-const { adminIds } = require('../config');
+const { adminIds, heistChance } = require('../config');
 
 const router = express.Router();
 const AVATAR_PATTERN = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
 
 // Load, pay out idle income, apply the action, unlock achievements, save.
-function play(req, action = () => {}) {
+function play(req, action = () => {}, { heist = false } = {}) {
     const now = Date.now();
     const player = db.get(req.session.playerId);
     game.accrue(player, now);
+    game.settleHeist(player, now);
+    if (heist) game.maybeHeist(player, now, heistChance);
     const result = action(player, now);
     const unlocked = game.unlockAchievements(player, db.rank(player.money), now);
     db.save(player);
@@ -54,7 +56,8 @@ router.get('/api/pass', (req, res) => res.json({
     price: cosmetics.PASS_PRICE, xpPerTier: cosmetics.XP_PER_TIER, boosts: cosmetics.BOOST_NAMES
 }));
 
-router.get('/api/state', (req, res) => res.json(play(req)));
+// Only the Play page asks with ?home=1, so a thief never turns up where you can't fight him.
+router.get('/api/state', (req, res) => res.json(play(req, undefined, { heist: req.query.home === '1' })));
 
 router.post('/api/crates/:index', async (req, res) => {
     const index = Number(req.params.index);
@@ -102,6 +105,7 @@ const actions = {
     click: (player, { count }, now) => game.click(player, Number(count), now),
     'skills/buy': (player, { id }) => game.buySkill(player, id),
     'skills/reset': (player) => game.respec(player),
+    'heist/dismiss': (player) => { player.heistResult = null; },
     inspect: (player) => { player.inspected = true; }
 };
 

@@ -6,12 +6,16 @@ const MAX_ORBITING = 160;
 const MAX_PER_STACK = 40;
 const CLICK_BATCH = 30;
 const FLUSH_MS = 350;
+const HEIST_FLUSH_MS = 100;
+const HEIST_GRACE_MS = 900;
 
 let orbitDrawn = '';
 let unsent = 0;
 let inflight = 0;
 let flushing = false;
 let flushTimer;
+let resolvingHeist = false;
+let resultOpen = false;
 
 // Clicks the server hasn't confirmed yet, shown straight away so the button feels instant.
 const pendingMoney = () => (unsent + inflight) * (state?.click || 0);
@@ -36,7 +40,58 @@ function ringsFor(pogs) {
     return rings;
 }
 
+/* ---------- The thief ---------- */
+
+const flushDelay = () => (state?.heist ? HEIST_FLUSH_MS : FLUSH_MS);
+const heistLeft = () => (state.heist ? state.heist.msLeft - (Date.now() - syncedAt) : 0);
+const heistProgress = () => (state?.heist ? Math.min(state.heist.need, state.heist.hits + unsent + inflight) : 0);
+
+function renderHeist() {
+    const heist = state.heist;
+    $('heist').hidden = !heist;
+    $('orbit').classList.toggle('robbed', Boolean(heist));
+    if (!heist) {
+        resolvingHeist = false;
+        return;
+    }
+    $('heistBar').max = heist.need;
+    $('heistBar').value = heistProgress();
+    $('heistTime').textContent = `${heistProgress()} / ${heist.need} · ${Math.max(0, heistLeft() / 1000).toFixed(1)}s`;
+}
+
+// Out of time: send what is left and ask the server how it ended.
+setInterval(() => {
+    if (!state?.heist) return;
+    renderHeist();
+    if (heistLeft() < -HEIST_GRACE_MS && !resolvingHeist) {
+        resolvingHeist = true;
+        flushClicks().finally(() => sync());
+    }
+}, 100);
+
+function renderHeistResult() {
+    const result = state.heistResult;
+    if (!result || resultOpen) return;
+    resultOpen = true;
+    const stolen = result.stolen.map((key) => byKey.get(key)).filter(Boolean);
+    openDialog(false,
+        el('img', { class: 'thief-art', src: '/static/img/thief.jpg', alt: 'Mr. Smith' }),
+        el('h2', { class: 'center' }, result.won ? 'You drove Mr. Smith off!' : 'Mr. Smith got away…'),
+        result.won
+            ? el('p', { class: 'center' }, `Your pogs are safe. You found $${fmt(result.bonus)} he dropped.`)
+            : el('div', { class: 'stack' },
+                el('p', { class: 'center' }, stolen.length ? 'Mr. Smith stole:' : 'Mr. Smith found nothing worth taking.'),
+                el('div', { class: 'grid' }, stolen.map((pog) => el('div', { class: 'pog', 'data-rarity': pog.rarity }, disc(pog), el('strong', {}, pog.name), el('small', {}, pog.color)))),
+                el('p', { class: 'muted center' }, 'Lock your favourite pogs and Mr. Smith can\'t take them.')),
+        el('div', { class: 'actions' }, cancelButton('Done')));
+    dialog.addEventListener('close', () => {
+        resultOpen = false;
+        send('/api/heist/dismiss').catch(() => {});
+    }, { once: true });
+}
+
 function renderOrbit() {
+    renderHeist();
     const key = JSON.stringify([state.items, state.locked]);
     if (key !== orbitDrawn) {
         orbitDrawn = key;
@@ -109,7 +164,7 @@ async function flushClicks() {
         showError(err);
     }
     flushing = false;
-    if (unsent) flushTimer = setTimeout(flushClicks, FLUSH_MS);
+    if (unsent) flushTimer = setTimeout(flushClicks, flushDelay());
 }
 
 $('core').addEventListener('click', (event) => {
@@ -123,7 +178,9 @@ $('core').addEventListener('click', (event) => {
     unsent++;
     renderStats();
     if (unsent >= CLICK_BATCH) flushClicks();
-    else if (!flushTimer) flushTimer = setTimeout(flushClicks, FLUSH_MS);
+    else if (!flushTimer) flushTimer = setTimeout(flushClicks, flushDelay());
+    renderHeist();
+    if (heistProgress() >= state.heist?.need) flushClicks();
 });
 
 // Pogs pay out as they orbit: now and then one throws off a little coin.
