@@ -10,7 +10,7 @@ let state;
 let syncedAt;
 let drawn = '';
 let quantity = 1;
-let tab = 'inventory';
+let tab = 'orbit';
 
 /* ---------- Server ---------- */
 
@@ -27,7 +27,7 @@ const sync = () => api('/api/state').then(apply).catch(() => {});
 /* ---------- Drawing ---------- */
 
 function renderStats() {
-    $('money').textContent = `$${fmt(state.money + state.income * (Date.now() - syncedAt) / 1000)}`;
+    $('money').textContent = `$${fmt(state.money + pendingMoney() + state.income * (Date.now() - syncedAt) / 1000)}`;
 }
 
 function renderBoosts() {
@@ -53,7 +53,7 @@ function crateCard(crate, index) {
             ? el('button', { class: 'primary open', onclick: action(() => payWithMoney(index, 1)) }, '🎁 Open your FREE crate!')
             : [
                 el('button', { class: 'primary open', onclick: () => buyCrates(index) }, `⚡ OPEN ×${quantity} · ${fmt(crate.price * quantity)} digipogs`),
-                el('button', { onclick: action(() => payWithMoney(index, quantity)) }, `Open ×${quantity} · $${fmt(crate.money * quantity)}`)
+                el('button', { onclick: action(() => payWithMoney(index, quantity)) }, `Open ×${quantity} · $${fmt(Math.round(crate.money * quantity * (1 - state.crateDiscount)))}`)
             ]);
 }
 
@@ -105,11 +105,20 @@ function render() {
     $('wishCount').textContent = `${state.wishes} / ${catalog.rules.wishCost}`;
     $('space').textContent = `${state.used}/${state.slots}`;
     $('found').textContent = `${state.discovered.length}/${catalog.pogs.length}`;
+    const listing = tab === 'inventory' || tab === 'collection';
+    $('toolbar').hidden = !listing;
+    $('grid').hidden = !listing;
+    $('orbit').hidden = tab !== 'orbit';
+    $('skills').hidden = tab !== 'skills';
     $('sellAll').hidden = tab !== 'inventory';
-    $('buySlots').hidden = tab !== 'inventory' || state.slots >= catalog.rules.maxSlots;
+    $('buySlots').hidden = tab !== 'inventory' || state.baseSlots >= catalog.rules.maxSlots;
+    $('pointCount').textContent = state.points;
+    $('pointsCard').classList.toggle('glow', state.points > 0);
+    if (tab === 'orbit') renderOrbit();
+    if (tab === 'skills') showSkills().catch(showError);
 
     // Only rebuild the lists when something in them changed, to keep the page smooth.
-    const next = JSON.stringify([tab, quantity, $('search').value, $('sort').value, state.items, state.locked, state.discovered, state.boosts.clarity]);
+    const next = JSON.stringify([tab, quantity, $('search').value, $('sort').value, state.items, state.locked, state.discovered, state.boosts.clarity, state.crateDiscount, state.freeCrate]);
     if (next === drawn) return;
     drawn = next;
     $('crates').replaceChildren(...catalog.crates.map(crateCard));
@@ -228,7 +237,7 @@ function showPog(pog, manage = true) {
         el('p', {}, pog.description),
         battleInfo(pog),
         statBars(pog),
-        el('p', { class: 'muted' }, `Earns $${fmt(pog.income)}/s · sells for $${fmt(pog.sell)}${manage ? ` · you own ${count}` : ''}`),
+        el('p', { class: 'muted' }, `Earns $${fmt(pog.income)}/s · sells for $${fmt(Math.round(pog.sell * (1 + state.sellBonus)))}${manage ? ` · you own ${count}` : ''}`),
         manage && el('div', { class: 'actions' },
             act('Sell 1', '/api/sell', { amount: 1 }, stay, locked),
             count > 1 && act(`Sell all ${count}`, '/api/sell', { amount: count }, closeDialog, locked),
@@ -254,7 +263,7 @@ function showWishes() {
 
 function buySlots() {
     const { slotPrice, maxSlots } = catalog.rules;
-    const amount = el('input', { type: 'number', min: 1, max: maxSlots - state.slots, value: 1, required: '' });
+    const amount = el('input', { type: 'number', min: 1, max: maxSlots - state.baseSlots, value: 1, required: '' });
     payForm('Buy inventory slots', el('label', {}, 'How many', amount), () => slotPrice * amount.value, async (pin) => {
         await send('/api/slots', { amount: Number(amount.value), pin });
         toast('Slots added');
@@ -293,6 +302,7 @@ $('sort').addEventListener('change', () => {
     render();
 });
 $('wishes').addEventListener('click', showWishes);
+$('pointsCard').addEventListener('click', () => choose('tabs', { target: document.querySelector('[data-tab=skills]') }, (data) => { tab = data.tab; }));
 $('buySlots').addEventListener('click', buySlots);
 $('sellAll').addEventListener('click', () => sellListed().catch(showError));
 

@@ -4,6 +4,11 @@ Open crates, collect pogs, unlock achievements, trade with your class and battle
 
 Crates cost digipogs, or far more in-game money. A player's first Trash Crate is free.
 
+## Orbit and skills
+
+Your pogs orbit a big centre button on the Play page, and clicking it pays a little money. Clicks are rate limited on the server.
+Points from levels, crates opened and achievements are spent in the skill tree (`src/skills.js`), which boosts clicks, income, selling, slots and more.
+
 ## Battles
 
 Pick up to four pogs on the Battle page, then find an online match or practise against a bot.
@@ -38,6 +43,7 @@ imported save the first time they log in, matched by display name.
 | --- | --- |
 | `app.js` | server setup and pages |
 | `src/game.js` | game rules |
+| `src/skills.js` | skill tree |
 | `src/achievements.js` | achievement list |
 | `src/battle.js`, `src/fighters.js`, `src/perks.js` | battle engine, class stats and elements, perk cards |
 | `src/team.js`, `src/routes/battle.js` | loadouts and rank, matchmaking and turn timer |

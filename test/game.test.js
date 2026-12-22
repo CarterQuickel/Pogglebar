@@ -141,3 +141,56 @@ test('shop: boosts cost money and start the boost', () => {
     assert.ok(p.boosts.income > NOW);
     assert.throws(() => game.buyBoost(p, 'luck', NOW), /Not enough/);
 });
+
+test('clicking pays a small amount, is rate limited, and crits', () => {
+    const p = player({ clickAt: NOW });
+    const never = () => 0.99;
+    const { earned, clicks } = game.click(p, 5, NOW, never);
+    assert.equal(clicks, 5);
+    assert.equal(earned, 5 * game.clickValue(p, NOW));
+    assert.equal(p.money, earned);
+    // The bucket holds 30 clicks, so a flood is cut short.
+    const flood = game.click(p, 30, NOW, never);
+    assert.equal(flood.clicks, 25);
+    assert.equal(game.click(p, 5, NOW, never).clicks, 0);
+    // It refills over time.
+    assert.equal(game.click(p, 30, NOW + 1000, never).clicks, 12);
+    assert.equal(game.click(player({ clickAt: NOW }), 1, NOW, () => 0).earned, 2 * game.clickValue(p, NOW));
+    assert.throws(() => game.click(p, 0, NOW), /Invalid/);
+    assert.throws(() => game.click(p, 31, NOW), /Invalid/);
+});
+
+test('skills need a connected skill and points, and reset for money', () => {
+    const skills = require('../src/skills');
+    const p = player({ level: 5 });
+    assert.equal(skills.pointsLeft(p), 4);
+    assert.throws(() => game.buySkill(p, 'tap1'), /connected/);
+    game.buySkill(p, 'tap0');
+    assert.throws(() => game.buySkill(p, 'tap0'), /already/);
+    assert.equal(skills.pointsLeft(p), 3);
+    assert.equal(game.clickValue(p, NOW), Math.round(1 + 5 / 4 + 2));
+    assert.throws(() => game.buySkill(p, 'nope'), /Unknown/);
+    assert.throws(() => game.respec(p), /Not enough money/);
+    p.money = skills.RESPEC_COST;
+    game.respec(p);
+    assert.deepEqual(p.skills, []);
+    assert.equal(p.money, 0);
+});
+
+test('every skill is reachable from the core, and the tree is big', () => {
+    const { SKILLS, byId } = require('../src/skills');
+    assert.ok(SKILLS.length > 90);
+    for (const skill of SKILLS) {
+        let at = skill;
+        for (let i = 0; i < 20 && at.id !== 'core'; i++) at = byId.get(at.parents[0]);
+        assert.equal(at.id, 'core', skill.id);
+    }
+});
+
+test('skill bonuses apply to income, selling, slots and crates', () => {
+    const p = player({ level: 1, items: { CP0: 2 }, skills: ['orbit0', 'trade0', 'hoard0'], money: 1e6 });
+    const plain = player({ items: { CP0: 2 } });
+    assert.ok(game.income(p, NOW) > game.income(plain, NOW));
+    assert.equal(game.totalSlots(p), 12);
+    assert.equal(game.sell(p, 'CP0', 1).earned, game.sellValue(byKey.get('CP0'), 0.05));
+});

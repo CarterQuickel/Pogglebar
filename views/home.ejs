@@ -5,6 +5,7 @@
     <div class="card stat"><span>Income</span><strong id="income">–</strong></div>
     <div class="card stat"><span id="level">Level</span><progress id="xp" value="0" max="1"></progress><small id="xpText"></small></div>
     <button class="card stat" id="wishes"><span>Wishes</span><strong id="wishCount">–</strong></button>
+    <button class="card stat" id="pointsCard"><span>Skill points</span><strong id="pointCount">–</strong></button>
 </section>
 <p class="boosts" id="boosts"></p>
 
@@ -12,10 +13,12 @@
     <section class="tray">
         <div class="section-head">
             <div class="segmented" id="tabs">
-                <button data-tab="inventory" aria-pressed="true">Inventory <small id="space"></small></button>
+                <button data-tab="orbit" aria-pressed="true">Orbit</button>
+                <button data-tab="inventory" aria-pressed="false">Inventory <small id="space"></small></button>
                 <button data-tab="collection" aria-pressed="false">Collection <small id="found"></small></button>
+                <button data-tab="skills" aria-pressed="false">Skill tree</button>
             </div>
-            <div class="toolbar">
+            <div class="toolbar" id="toolbar">
                 <input type="search" id="search" placeholder="Search pogs" aria-label="Search pogs">
                 <select id="sort" aria-label="Sort by">
                     <option value="name">Name</option>
@@ -26,7 +29,36 @@
                 <button id="buySlots">Buy slots</button>
             </div>
         </div>
-        <div class="grid" id="grid"></div>
+        <div id="orbit">
+            <div class="orbit-stage" id="orbitStage">
+                <div class="orbit-field" id="orbitField">
+                    <div id="orbitRings"></div>
+                    <button class="core" id="core" aria-label="Click for money">
+                        <span class="core-label">TAP</span>
+                        <strong id="coreValue">+$1</strong>
+                    </button>
+                </div>
+            </div>
+            <p class="orbit-hint muted" id="orbitHint">Open a crate and your pogs will start to orbit the button.</p>
+            <p class="orbit-info muted" id="orbitInfo"></p>
+        </div>
+        <div class="grid" id="grid" hidden></div>
+        <div class="skills" id="skills" hidden>
+            <div class="skill-bar">
+                <div><strong id="skillPoints">–</strong> <small class="muted" id="skillPointsText"></small></div>
+                <div class="toolbar">
+                    <button id="zoomOut" aria-label="Zoom out">−</button>
+                    <button id="zoomReset">Centre</button>
+                    <button id="zoomIn" aria-label="Zoom in">+</button>
+                    <button id="resetSkills">Reset</button>
+                </div>
+            </div>
+            <svg class="skill-map" id="skillMap" aria-label="Skill tree"><g id="skillWorld"></g></svg>
+            <div class="skill-panel">
+                <div class="skill-info" id="skillInfo"></div>
+                <div class="chips" id="skillSummary"></div>
+            </div>
+        </div>
     </section>
 
     <aside class="side card">
@@ -44,5 +76,7 @@
 
 <dialog id="dialog"></dialog>
 <script src="/static/js/home.js" defer></script>
+<script src="/static/js/orbit.js" defer></script>
+<script src="/static/js/skills.js" defer></script>
 
 <%- include('partials/foot') %>

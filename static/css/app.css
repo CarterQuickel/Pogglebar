@@ -308,3 +308,111 @@ th { color: var(--muted); font-weight: 500; }
 @keyframes confetti { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) * -0.2 + 300px)) rotate(var(--r)); } }
 .reveal { animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
 .reveal .tag { text-shadow: 0 0 10px var(--rarity); }
+
+/* Orbit */
+.orbit-stage { position: relative; width: 100%; min-height: 330px; overflow: hidden; }
+.orbit-field { position: absolute; left: 50%; top: 0; transform-origin: top center; }
+.ring { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: orbit linear infinite; }
+.orb {
+    position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+    background: var(--surface); border: 2px solid var(--rarity); display: grid; place-items: center;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--rarity) 45%, transparent);
+}
+.orb:hover:not(:disabled) { transform-origin: center; filter: brightness(1.25); z-index: 2; }
+.orb .disc { width: 100%; height: 100%; font-size: 0.9rem; }
+.core {
+    position: absolute; left: 50%; top: 50%; width: 180px; height: 180px; margin: -90px 0 0 -90px; padding: 0;
+    border-radius: 50%; display: grid; place-content: center; gap: 2px; z-index: 3; cursor: pointer;
+    border: 4px solid color-mix(in srgb, var(--accent) 70%, #fff);
+    background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--accent) 45%, #fff), var(--accent) 55%, color-mix(in srgb, var(--accent) 50%, #000));
+    color: #fff; text-shadow: 0 2px 6px rgb(0 0 0 / 0.5); user-select: none; touch-action: manipulation;
+    box-shadow: 0 0 40px color-mix(in srgb, var(--accent) 60%, transparent), inset 0 -10px 24px rgb(0 0 0 / 0.3);
+    animation: breathe 3s ease-in-out infinite; transition: transform 0.06s;
+}
+.core:hover:not(:disabled) { border-color: #fff; }
+.core:active { transform: scale(0.93); }
+.core-label { font-size: 1.9rem; font-weight: 800; letter-spacing: 0.15em; }
+.core strong { font-size: 1.1rem; }
+.float { position: absolute; z-index: 4; pointer-events: none; font-weight: 800; color: var(--gold); text-shadow: 0 1px 4px #000; animation: drift 0.9s ease-out forwards; transform: translate(-50%, -50%); white-space: nowrap; }
+.float.crit { color: #fff; font-size: 1.5rem; text-shadow: 0 0 12px var(--gold), 0 1px 4px #000; }
+.float.coin { font-size: 0.9rem; animation-duration: 0.9s; }
+.orbit-hint, .orbit-info { text-align: center; }
+.stat.glow { border-color: var(--gold); animation: pulse 1.8s ease-in-out infinite; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { box-shadow: 0 0 64px color-mix(in srgb, var(--accent) 80%, transparent), inset 0 -10px 24px rgb(0 0 0 / 0.3); } }
+@keyframes drift { to { opacity: 0; transform: translate(-50%, -150%); } }
+@media (prefers-reduced-motion: reduce) { .ring, .core { animation: none; } }
+
+/* Skill tree */
+.skills { display: grid; gap: 10px; }
+.skill-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.skill-bar strong { font-size: 1.2rem; color: var(--gold); }
+.skill-map {
+    width: 100%; height: 62vh; min-height: 360px; border-radius: var(--radius); cursor: grab; touch-action: none; user-select: none;
+    background: radial-gradient(circle at center, var(--surface), var(--bg)); border: 1px solid var(--line);
+}
+.skill-map:active { cursor: grabbing; }
+.edge { stroke: var(--line); stroke-width: 4; }
+.edge.open { stroke: color-mix(in srgb, var(--c) 45%, var(--line)); stroke-dasharray: 6 6; }
+.edge.lit { stroke: var(--c); stroke-width: 5; }
+.node { cursor: pointer; outline: none; }
+.node circle { fill: var(--raised); stroke: var(--c); stroke-width: 3; }
+.node .mark { text-anchor: middle; font-size: 15px; font-weight: 700; fill: var(--text); pointer-events: none; }
+.node .label { text-anchor: middle; font-size: 13px; fill: var(--muted); pointer-events: none; }
+.node[data-status='locked'] { opacity: 0.4; }
+.node[data-status='near'] circle, .node[data-status='ready'] circle { fill: var(--surface); }
+.node[data-status='ready'] circle { animation: nodeglow 1.6s ease-in-out infinite; }
+.node[data-status='owned'] circle { fill: var(--c); }
+.node[data-status='owned'] .mark { fill: #111; }
+.node[data-status='owned'] .label { fill: var(--text); }
+.node.picked circle, .node:focus-visible circle { stroke: #fff; stroke-width: 5; }
+.branch { text-anchor: middle; font-size: 34px; font-weight: 800; letter-spacing: 0.2em; fill: var(--c); opacity: 0.55; pointer-events: none; }
+.skill-panel { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+.skill-info { display: grid; gap: 6px; align-content: start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
+.skill-desc { color: var(--gold); font-weight: 600; }
+.skill-panel .chips span { background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 0.8rem; }
+@keyframes nodeglow { 50% { stroke-width: 6; filter: drop-shadow(0 0 8px var(--c)); } }
+@media (max-width: 640px) { .skill-panel { grid-template-columns: 1fr; } }
+
+/* Fit the page to the window. Lists that can't fit still scroll, just without a visible bar. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+@media (min-width: 901px) and (min-height: 560px) {
+    html, body { height: 100%; overflow: hidden; }
+    body { display: flex; flex-direction: column; }
+    main { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; gap: 12px; align-content: start; width: 100%; }
+    main:has(.side) { display: flex; flex-direction: column; overflow: hidden; padding-right: 324px; }
+    .stats { gap: 8px; flex: none; }
+    .stats .stat { padding: 8px 12px; }
+    .stat strong { font-size: 1.25rem; }
+    .boosts { flex: none; }
+    .play { flex: 1; min-height: 0; display: flex; }
+    .tray { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px; }
+    .tray .section-head { flex: none; margin-bottom: 8px; }
+    .tray .grid { flex: 1; min-height: 0; max-height: none; align-content: start; }
+    #orbit { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .orbit-stage { flex: 1; min-height: 0; }
+    .orbit-field { top: 50%; transform-origin: center; }
+    .orbit-hint, .orbit-info { flex: none; font-size: 0.85rem; }
+    .skills { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
+    .skill-map { height: 100%; min-height: 0; }
+    .skill-info { padding: 8px 12px; }
+    /* Four crates share the side panel's height. */
+    .side { display: flex; flex-direction: column; padding: 10px; }
+    .side .section-head { flex: none; margin-bottom: 8px; }
+    .side .crates { flex: 1; min-height: 0; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .side .crate { padding: 8px; gap: 4px; align-content: center; min-height: 0; }
+    .side .crate-art { height: 40px; }
+    .side .crate-art .box { font-size: 2rem; }
+    .side .crate button { padding: 5px 10px; font-size: 0.85rem; }
+    .side .crate small { display: none; }
+}
+@media (min-width: 901px) and (min-height: 560px) {
+    .stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+    .tray .grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+    .tray .pog { padding: 4px; }
+}
+@media (min-width: 901px) and (min-height: 560px) and (max-height: 820px) {
+    .side .crate-art, .side .odds { display: none; }
+    .side .crate h3 { font-size: 0.85rem; }
+}

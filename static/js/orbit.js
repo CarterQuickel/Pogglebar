@@ -1,0 +1,138 @@
+// The centre button and the pogs orbiting it.
+const RING_START = 128;
+const RING_GAP = 54;
+const ORB = 44;
+const MAX_ORBITING = 160;
+const MAX_PER_STACK = 40;
+const CLICK_BATCH = 30;
+const FLUSH_MS = 350;
+
+let orbitDrawn = '';
+let unsent = 0;
+let inflight = 0;
+let flushing = false;
+let flushTimer;
+
+// Clicks the server hasn't confirmed yet, shown straight away so the button feels instant.
+const pendingMoney = () => (unsent + inflight) * (state?.click || 0);
+
+function orbitingPogs() {
+    return Object.entries(state.items)
+        .flatMap(([key, n]) => (byKey.has(key) ? Array(Math.min(n, MAX_PER_STACK)).fill(byKey.get(key)) : []))
+        .sort((a, b) => b.income - a.income || a.key.localeCompare(b.key))
+        .slice(0, MAX_ORBITING);
+}
+
+// Rarest pogs get the inner rings. Each ring holds as many as fit around it.
+function ringsFor(pogs) {
+    const rings = [];
+    let left = [...pogs];
+    for (let i = 0; left.length; i++) {
+        const radius = RING_START + i * RING_GAP;
+        const capacity = Math.max(1, Math.floor((2 * Math.PI * radius) / (ORB + 8)));
+        rings.push({ radius, pogs: left.slice(0, capacity) });
+        left = left.slice(capacity);
+    }
+    return rings;
+}
+
+function renderOrbit() {
+    const key = JSON.stringify([state.items, state.locked]);
+    if (key !== orbitDrawn) {
+        orbitDrawn = key;
+        const rings = ringsFor(orbitingPogs());
+        const outer = rings.length ? rings[rings.length - 1].radius : RING_START;
+        const size = (outer + ORB) * 2;
+        $('orbitField').dataset.size = size;
+        $('orbitField').style.width = $('orbitField').style.height = `${size}px`;
+        $('orbitRings').replaceChildren(...rings.map((ring, i) => el('div', {
+            class: 'ring',
+            style: `animation-duration:${50 + i * 14}s;animation-direction:${i % 2 ? 'reverse' : 'normal'};animation-delay:${-i * 7}s`
+        }, ring.pogs.map((pog, j) => {
+            const angle = (360 / ring.pogs.length) * j;
+            return el('button', {
+                class: 'orb', 'data-rarity': pog.rarity, title: `${pog.name} (${pog.color})`, 'aria-label': `${pog.name} (${pog.color})`,
+                style: `transform:rotate(${angle}deg) translateX(${ring.radius}px) rotate(${-angle}deg)`,
+                onclick: () => showPog(pog)
+            }, disc(pog));
+        }))));
+        fitOrbit();
+    }
+    const hidden = Object.keys(state.items).length ? 0 : 1;
+    $('orbitHint').hidden = !hidden;
+    $('coreValue').textContent = `+$${fmt(state.click)}`;
+    $('orbitInfo').textContent = `${fmt(state.used)} pogs collected · ${Math.round(state.crit * 100)}% crit for ×${+state.critMult.toFixed(2)} · ${fmt(state.clicks)} total clicks`;
+}
+
+// Shrink the whole field to fit a narrow screen.
+function fitOrbit() {
+    const field = $('orbitField');
+    const size = Number(field.dataset.size) || 0;
+    if (!size) return;
+    const stage = $('orbitStage');
+    // On tall pages the stage is as high as it needs to be; in a fixed-height window it shrinks the field to fit.
+    const fixed = getComputedStyle(field).top !== '0px';
+    const room = fixed ? Math.min(stage.clientWidth, stage.clientHeight) : stage.clientWidth;
+    if (room <= 0) return;
+    const scale = Math.min(1, room / size);
+    field.style.transform = fixed ? `translate(-50%, -50%) scale(${scale})` : `translateX(-50%) scale(${scale})`;
+    field.dataset.scale = scale;
+    if (!fixed) stage.style.height = `${size * scale}px`;
+    else stage.style.height = '';
+}
+window.addEventListener('resize', () => tab === 'orbit' && fitOrbit());
+new ResizeObserver(() => tab === 'orbit' && fitOrbit()).observe($('orbitStage'));
+
+function floatText(text, x, y, cls = '') {
+    const node = el('span', { class: `float ${cls}`, style: `left:${x}px;top:${y}px` }, text);
+    $('orbitField').append(node);
+    setTimeout(() => node.remove(), 900);
+}
+
+async function flushClicks() {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    if (flushing || !unsent) return;
+    flushing = true;
+    const count = Math.min(unsent, CLICK_BATCH);
+    unsent -= count;
+    inflight += count;
+    try {
+        const response = await api('/api/click', { count });
+        inflight -= count;
+        const crits = response.crits;
+        apply(response);
+        if (crits) floatText(`CRIT ×${crits}`, $('orbitField').offsetWidth / 2, $('orbitField').offsetHeight / 2 - 130, 'crit');
+    } catch (err) {
+        inflight -= count;
+        showError(err);
+    }
+    flushing = false;
+    if (unsent) flushTimer = setTimeout(flushClicks, FLUSH_MS);
+}
+
+$('core').addEventListener('click', (event) => {
+    const field = $('orbitField');
+    const rect = field.getBoundingClientRect();
+    const scale = Number(field.dataset.scale) || 1;
+    // Keyboard clicks have no position, so they float from the middle.
+    const x = event.detail ? (event.clientX - rect.left) / scale : field.offsetWidth / 2;
+    const y = event.detail ? (event.clientY - rect.top) / scale : field.offsetHeight / 2;
+    floatText(`+$${fmt(state.click)}`, x + (Math.random() * 30 - 15), y - 20);
+    unsent++;
+    renderStats();
+    if (unsent >= CLICK_BATCH) flushClicks();
+    else if (!flushTimer) flushTimer = setTimeout(flushClicks, FLUSH_MS);
+});
+
+// Pogs pay out as they orbit: now and then one throws off a little coin.
+setInterval(() => {
+    if (!state || tab !== 'orbit' || document.hidden || !state.income) return;
+    const orbs = $('orbitRings').querySelectorAll('.orb');
+    if (!orbs.length) return;
+    const orb = orbs[Math.floor(Math.random() * orbs.length)];
+    const rect = orb.getBoundingClientRect();
+    const field = $('orbitField').getBoundingClientRect();
+    const scale = Number($('orbitField').dataset.scale) || 1;
+    floatText('$', (rect.left + rect.width / 2 - field.left) / scale, (rect.top - field.top) / scale, 'coin');
+}, 450);

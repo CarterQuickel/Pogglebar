@@ -258,3 +258,18 @@ test('profile pictures are checked and served', async () => {
     assert.equal((await player('/api/avatar', { image: 'data:image/svg+xml;base64,AAAA' })).status, 400);
     assert.equal((await player('/api/avatar', { image: 'data:image/png;base64,AAAA' })).status, 200);
 });
+
+test('clicking and the skill tree work over the API', async () => {
+    const fan = await client(7);
+    const before = (await fan('/api/state')).json.state;
+    const clicked = await fan('/api/click', { count: 3 });
+    assert.equal(clicked.status, 200);
+    assert.equal(clicked.json.clicks, 3);
+    assert.ok(clicked.json.state.money > before.money);
+    assert.equal((await fan('/api/click', { count: 'lots' })).status, 400);
+    const tree = (await fan('/api/skills')).json;
+    assert.ok(tree.skills.length > 90 && tree.branches.length === 6);
+    assert.equal((await fan('/api/skills/buy', { id: 'tap5' })).status, 400);
+    assert.equal((await fan('/api/skills/buy', { id: 'tap0' })).status, 200);
+    assert.deepEqual((await fan('/api/state')).json.state.skills, ['tap0']);
+});

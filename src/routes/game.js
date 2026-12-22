@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const formbar = require('../formbar');
 const game = require('../game');
+const skills = require('../skills');
 const { all, CRATES } = require('../pogs');
 const { adminIds } = require('../config');
 
@@ -43,6 +44,10 @@ router.get('/api/pogs', (req, res) => res.json({
     rules: { mergeCost: game.MERGE_COST, wishCost: game.WISH_COST, slotPrice: game.SLOT_PRICE, maxSlots: game.MAX_SLOTS }
 }));
 
+router.get('/api/skills', (req, res) => res.json({
+    skills: skills.SKILLS, branches: skills.BRANCHES.map(({ id, name, color, angle }) => ({ id, name, color, angle }))
+}));
+
 router.get('/api/shop', (req, res) => res.json({ themes: game.THEMES, boosts: game.SHOP_BOOSTS }));
 
 router.get('/api/state', (req, res) => res.json(play(req)));
@@ -81,6 +86,9 @@ const actions = {
     'shop/boost': (player, { type }, now) => game.buyBoost(player, type, now),
     'shop/theme': (player, { id }) => game.buyTheme(player, id),
     'shop/equip': (player, { id }) => game.equipTheme(player, id),
+    click: (player, { count }, now) => game.click(player, Number(count), now),
+    'skills/buy': (player, { id }) => game.buySkill(player, id),
+    'skills/reset': (player) => game.respec(player),
     inspect: (player) => { player.inspected = true; }
 };
 

@@ -1,6 +1,7 @@
 // Game rules. Functions change the player object passed in; nothing here touches the database.
 const { CRATES, MERGE_CHAIN, byKey, droppable } = require('./pogs');
 const categories = require('./achievements');
+const skills = require('./skills');
 
 const MERGE_COST = 5;
 const WISH_COST = 7;
@@ -8,6 +9,9 @@ const SLOT_PRICE = 25;
 const MAX_SLOTS = 100;
 const MAX_LEVEL = 101;
 const BOOST_MS = 5 * 60 * 1000;
+// Clicks are rate limited on the server: a bucket that refills at CLICKS_PER_SECOND.
+const CLICKS_PER_SECOND = 12;
+const CLICK_BUCKET = 30;
 // Income only builds up while the game is open. Background tabs sync about once a minute.
 const MAX_IDLE_MS = 65 * 1000;
 
@@ -24,7 +28,7 @@ function check(condition, message) {
 
 const newState = () => ({
     slots: 10, xp: 0, level: 1, sold: 0, opened: 0, merges: 0, bestCombo: 0, wishes: 0,
-    inspected: false, seenAt: 0, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
+    inspected: false, seenAt: 0, skills: [], clicks: 0, clickBank: CLICK_BUCKET, clickAt: 0, boosts: {}, themes: [], theme: 'default', items: {}, locked: [], discovered: [], achievements: [],
     // Battle
     perks: [], teams: [[], [], [], []], team: 0, sr: 0, wins: 0, losses: 0
 });
@@ -42,9 +46,9 @@ function countByName(player) {
     return counts;
 }
 
-const comboBonus = (n) => (n >= 3 ? Math.min(3, 1 + n * 0.05) : 1);
+const comboBonus = (n, extra = 0) => (n >= 3 ? Math.min(3 + extra, 1 + n * 0.05 + extra) : 1);
 const levelBonus = (level) => 1 + (level / 16) ** (level / 100);
-const sellValue = (pog) => Math.round(pog.income * 5.921);
+const sellValue = (pog, bonus = 0) => Math.round(pog.income * 5.921 * (1 + bonus));
 
 function maxXp(level) {
     let max = 30;
@@ -52,15 +56,59 @@ function maxXp(level) {
     return max;
 }
 
+const totalSlots = (player) => player.slots + skills.skillStats(player).slots;
+
 function baseIncome(player) {
     const counts = countByName(player);
-    const total = owned(player).reduce((sum, [pog, n]) => sum + n * Math.round(pog.income * comboBonus(counts[pog.name])), 0);
-    return Math.floor(total * levelBonus(player.level));
+    const stats = skills.skillStats(player);
+    const total = owned(player).reduce((sum, [pog, n]) => sum + n * Math.round(pog.income * comboBonus(counts[pog.name], stats.combo)), 0);
+    return Math.floor(total * levelBonus(player.level) * (1 + stats.income));
 }
 
 function income(player, now) {
     const base = baseIncome(player);
     return player.boosts.income > now ? Math.floor(base * 1.3) : base;
+}
+
+// Money for one click: a small flat amount that grows with skills and a sliver of income.
+function clickValue(player, now) {
+    const stats = skills.skillStats(player);
+    return Math.max(1, Math.round(1 + player.level / 4 + stats.click + income(player, now) * stats.clickIncome));
+}
+
+// Pays out a batch of clicks. Only as many as the bucket allows count, so a script can't flood the server.
+function click(player, count, now, random = Math.random) {
+    check(Number.isInteger(count) && count > 0 && count <= CLICK_BUCKET, 'Invalid click count');
+    const refill = Math.max(0, now - player.clickAt) * CLICKS_PER_SECOND / 1000;
+    player.clickBank = Math.min(CLICK_BUCKET, player.clickBank + refill);
+    player.clickAt = now;
+    const taken = Math.min(count, Math.floor(player.clickBank));
+    player.clickBank -= taken;
+    const stats = skills.skillStats(player);
+    const value = clickValue(player, now);
+    let earned = 0;
+    let crits = 0;
+    for (let i = 0; i < taken; i++) {
+        const crit = random() < Math.min(0.95, 0.05 + stats.crit);
+        if (crit) crits++;
+        earned += crit ? Math.round(value * (2 + stats.critMult)) : value;
+    }
+    player.money += earned;
+    player.clicks += taken;
+    return { clicks: taken, earned, crits };
+}
+
+function buySkill(player, id) {
+    const problem = skills.canBuy(player, id);
+    check(!problem, problem);
+    player.skills.push(id);
+}
+
+function respec(player) {
+    check(player.skills.length, 'You have no skills to reset');
+    check(player.money >= skills.RESPEC_COST, 'Not enough money');
+    player.money -= skills.RESPEC_COST;
+    player.skills = [];
 }
 
 function accrue(player, now) {
@@ -124,7 +172,7 @@ function roll(crate, lucky, random = Math.random) {
 function checkCrate(player, index, count) {
     check(CRATES[index], 'Unknown crate');
     check([1, 5, 10].includes(count), 'You can open 1, 5 or 10 crates');
-    check(itemCount(player) + count <= player.slots, 'Not enough inventory space');
+    check(itemCount(player) + count <= totalSlots(player), 'Not enough inventory space');
 }
 
 function openCrates(player, index, count, now, random = Math.random) {
@@ -142,7 +190,7 @@ function openCrates(player, index, count, now, random = Math.random) {
         pog ??= roll(crate, lucky, random);
         add(player, pog.key);
         player.opened++;
-        gainXp(player, pog.income * player.level);
+        gainXp(player, pog.income * player.level * (1 + skills.skillStats(player).xp));
         return pog;
     });
 }
@@ -150,10 +198,12 @@ function openCrates(player, index, count, now, random = Math.random) {
 // A player's very first Trash Crate is free.
 const hasFreeCrate = (player) => player.opened === 0;
 
+const crateDiscount = (player) => Math.min(0.5, skills.skillStats(player).discount);
+
 function buyCrates(player, index, count, now, random = Math.random) {
     checkCrate(player, index, count);
     const paid = index === 0 && hasFreeCrate(player) ? count - 1 : count;
-    const cost = CRATES[index].money * paid;
+    const cost = Math.round(CRATES[index].money * paid * (1 - crateDiscount(player)));
     check(player.money >= cost, 'Not enough money');
     player.money -= cost;
     return openCrates(player, index, count, now, random);
@@ -162,7 +212,7 @@ function buyCrates(player, index, count, now, random = Math.random) {
 function sell(player, key, amount) {
     check(Number.isInteger(amount) && amount > 0, 'Invalid amount');
     requireUnlocked(player, key, amount);
-    const earned = sellValue(byKey.get(key)) * amount;
+    const earned = sellValue(byKey.get(key), skills.skillStats(player).sell) * amount;
     add(player, key, -amount);
     player.money += earned;
     player.sold += amount;
@@ -208,12 +258,13 @@ function makeWish(player, key) {
 }
 
 function startBoost(player, type, now) {
+    const duration = BOOST_MS * (1 + skills.skillStats(player).boostTime);
     if (type !== 'clarity') {
-        player.boosts[type] = now + BOOST_MS;
+        player.boosts[type] = now + duration;
         return;
     }
     const lucky = player.boosts.luck > now;
-    player.boosts.clarity = { until: now + BOOST_MS, left: 5, next: CRATES.map((crate) => roll(crate, lucky).key) };
+    player.boosts.clarity = { until: now + duration, left: 5, next: CRATES.map((crate) => roll(crate, lucky).key) };
 }
 
 function useBoost(player, type, now) {
@@ -307,19 +358,31 @@ function unlockAchievements(player, rank, now) {
 // What the browser needs to draw the game.
 function view(player, now) {
     const { clarity } = player.boosts;
-    const combos = Object.entries(countByName(player)).filter(([, n]) => n >= 3).map(([name, n]) => [name, comboBonus(n)]);
+    const stats = skills.skillStats(player);
+    const combos = Object.entries(countByName(player)).filter(([, n]) => n >= 3).map(([name, n]) => [name, comboBonus(n, stats.combo)]);
     return {
         money: player.money,
         income: income(player, now),
         level: player.level,
         xp: player.xp,
         maxXp: maxXp(player.level),
-        slots: player.slots,
+        slots: totalSlots(player),
+        baseSlots: player.slots,
         used: itemCount(player),
         wishes: player.wishes,
         themes: player.themes,
         theme: player.theme,
         freeCrate: hasFreeCrate(player),
+        click: clickValue(player, now),
+        clicks: player.clicks,
+        sellBonus: stats.sell,
+        crateDiscount: crateDiscount(player),
+        skills: player.skills,
+        points: skills.pointsLeft(player),
+        pointsEarned: skills.pointsEarned(player),
+        respecCost: skills.RESPEC_COST,
+        crit: Math.min(0.95, 0.05 + stats.crit),
+        critMult: 2 + stats.critMult,
         items: player.items,
         combos: Object.fromEntries(combos),
         locked: player.locked,
@@ -337,6 +400,6 @@ function view(player, now) {
 module.exports = {
     GameError, check, newState, itemCount, quantity, maxXp, sellValue, income, accrue, add,
     crateOdds, roll, checkCrate, openCrates, buyCrates, sell, sellAll, toggleLock, mergeTarget, merge,
-    makeWish, useBoost, buyBoost, buyTheme, equipTheme, THEMES, SHOP_BOOSTS, checkSlots, swap, unlockAchievements, view,
+    click, clickValue, buySkill, respec, totalSlots, makeWish, useBoost, buyBoost, buyTheme, equipTheme, THEMES, SHOP_BOOSTS, checkSlots, swap, unlockAchievements, view,
     MERGE_COST, WISH_COST, SLOT_PRICE, MAX_SLOTS
 };
